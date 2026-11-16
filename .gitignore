@@ -1,0 +1,6 @@
+deploy/.env
+.venv/
+__pycache__/
+*.parquet
+.superpowers/
+.pytest_cache/
