@@ -1,0 +1,78 @@
+"""adsb.lol poller: military feed + focus-region points -> raw.adsb, one message per aircraft, keyed by hex."""
+
+import asyncio
+import logging
+import time
+
+import httpx
+
+from vigie.bus import Sink
+from vigie.config import Region, Settings
+from vigie.envelope import TOPICS, make_envelope
+from vigie.heartbeat import Heartbeat
+
+log = logging.getLogger(__name__)
+
+ADSB_BASE = "https://api.adsb.lol"
+MIL_URL = f"{ADSB_BASE}/v2/mil"
+USER_AGENT = "vigie/0.1 (+https://github.com/Djangss/vigie)"
+TIMEOUT_S = 10.0
+BACKOFF_MIN, BACKOFF_MAX = 1.0, 300.0
+POINT_GAP_S = 1.0  # spacing between region requests, to stay polite
+
+
+def adsb_urls(regions: list[Region]) -> list[str]:
+    return [f"{ADSB_BASE}/v2/point/{lat}/{lon}/{radius}" for r in regions for lat, lon, radius in r.adsb_points]
+
+
+def split_aircraft(url: str, body: dict) -> list[tuple[bytes | None, dict]]:
+    out = []
+    for ac in body.get("ac") or []:
+        hex_ = ac.get("hex") if isinstance(ac, dict) else None
+        out.append((hex_.encode() if hex_ else None, {"url": url, "now": body.get("now"), "ac": ac}))
+    return out
+
+
+class _Poller:
+    def __init__(self, client: httpx.AsyncClient, sink: Sink, hb: Heartbeat):
+        self.client, self.sink, self.hb = client, sink, hb
+        self.backoff: dict[str, float] = {}
+        self.not_before: dict[str, float] = {}
+
+    async def poll(self, url: str) -> None:
+        if time.monotonic() < self.not_before.get(url, 0):
+            return
+        try:
+            r = await self.client.get(url, timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT})
+            r.raise_for_status()
+            body = r.json()
+        except (httpx.HTTPError, ValueError) as e:  # 429/5xx/timeout/bad JSON: skip this URL for a while
+            b = min(self.backoff.get(url, BACKOFF_MIN / 2) * 2, BACKOFF_MAX)
+            self.backoff[url], self.not_before[url] = b, time.monotonic() + b
+            log.warning("adsb poll %s failed (%r), backing off %.0fs", url, e, b)
+            return
+        self.backoff.pop(url, None)
+        for key, record in split_aircraft(url, body):
+            await self.sink.send(TOPICS["adsb"], key, make_envelope("adsb", record))
+        self.hb.beat()
+
+
+async def run_adsb(settings: Settings, regions: list[Region], sink: Sink, hb: Heartbeat, client: httpx.AsyncClient) -> None:
+    poller = _Poller(client, sink, hb)
+    urls = adsb_urls(regions)
+
+    async def mil_loop():
+        while True:
+            await poller.poll(MIL_URL)
+            await asyncio.sleep(settings.mil_poll_s)
+
+    async def points_loop():
+        while True:
+            for url in urls:
+                await poller.poll(url)
+                await asyncio.sleep(POINT_GAP_S)
+            await asyncio.sleep(settings.adsb_poll_s)
+
+    async with asyncio.TaskGroup() as tg:  # a sink error in either loop cancels both and propagates
+        tg.create_task(mil_loop())
+        tg.create_task(points_loop())

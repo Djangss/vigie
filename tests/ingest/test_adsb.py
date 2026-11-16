@@ -1,0 +1,77 @@
+import asyncio
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+
+from tests.fakes import MemorySink
+from vigie.config import Settings, load_regions
+from vigie.heartbeat import Heartbeat
+from vigie.ingest import adsb
+from vigie.ingest.adsb import MIL_URL, adsb_urls, run_adsb, split_aircraft
+
+
+@pytest.fixture(autouse=True)
+def fast(monkeypatch):
+    monkeypatch.setattr(adsb, "BACKOFF_MIN", 0.01)
+    monkeypatch.setattr(adsb, "POINT_GAP_S", 0.0)
+
+
+async def run_briefly(regions, seconds=0.15):
+    sink = MemorySink()
+    s = Settings(adsb_poll_s=0.01, mil_poll_s=0.01)
+    async with httpx.AsyncClient() as client:
+        task = asyncio.create_task(run_adsb(s, regions, sink, Heartbeat(None), client))
+        await asyncio.sleep(seconds)
+        assert not task.done(), task.exception()
+        task.cancel()
+    return sink
+
+
+def test_urls():
+    urls = adsb_urls(load_regions(Path("config/regions.yaml")))
+    assert urls[0] == "https://api.adsb.lol/v2/point/15.0/42.0/250"
+    assert len(urls) == 9
+
+
+def test_split_handles_missing_hex_and_empty():
+    out = split_aircraft("u", {"now": 1, "ac": [{"hex": "ae1234"}, {"flight": "X"}]})
+    assert out[0] == (b"ae1234", {"url": "u", "now": 1, "ac": {"hex": "ae1234"}})
+    assert out[1][0] is None
+    assert split_aircraft("u", {"now": 1}) == []
+    assert split_aircraft("u", {"now": 1, "ac": None}) == []
+
+
+async def test_mil_poll_sends_one_message_per_aircraft(respx_mock):
+    respx_mock.get(MIL_URL).respond(200, json={"now": 5, "ac": [{"hex": "a"}, {"hex": "b"}]})
+    sink = await run_briefly([], seconds=0.005)
+    assert [k for _, k, _ in sink.sent[:2]] == [b"a", b"b"]
+    assert json.loads(sink.sent[0][2])["payload"]["url"] == MIL_URL
+
+
+async def test_429_skips_and_continues(respx_mock):
+    respx_mock.get(MIL_URL).mock(
+        side_effect=[httpx.Response(429), httpx.Response(200, json={"now": 1, "ac": [{"hex": "a"}]})]
+        + [httpx.Response(200, json={"now": 1, "ac": []})] * 100
+    )
+    sink = await run_briefly([])
+    assert [k for _, k, _ in sink.sent] == [b"a"]
+
+
+async def test_timeout_and_bad_json_survive(respx_mock):
+    respx_mock.get(MIL_URL).mock(
+        side_effect=[httpx.ReadTimeout("slow"), httpx.Response(200, text="<html>")]
+        + [httpx.Response(200, json={"now": 1, "ac": [{"hex": "z"}]})] * 100
+    )
+    sink = await run_briefly([])
+    assert sink.sent and sink.sent[0][1] == b"z"
+
+
+async def test_region_points_polled(respx_mock):
+    regions = load_regions(Path("config/regions.yaml"))
+    respx_mock.get(MIL_URL).respond(200, json={"now": 1, "ac": []})
+    route = respx_mock.get(url__startswith="https://api.adsb.lol/v2/point/").respond(200, json={"now": 1, "ac": [{"hex": "p"}]})
+    sink = await run_briefly(regions)
+    assert route.call_count >= 9
+    assert all(t == "raw.adsb" for t, _, _ in sink.sent)
