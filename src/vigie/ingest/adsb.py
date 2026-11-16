@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+from typing import Any
 
 import httpx
 
@@ -26,12 +27,19 @@ def adsb_urls(regions: list[Region]) -> list[str]:
     return [f"{ADSB_BASE}/v2/point/{lat}/{lon}/{radius}" for r in regions for lat, lon, radius in r.adsb_points]
 
 
-def split_aircraft(url: str, body: dict) -> list[tuple[bytes | None, dict]]:
+def split_aircraft(url: str, body: Any) -> list[tuple[bytes | None, dict]]:
+    acs = body.get("ac") if isinstance(body, dict) else None
+    if acs is None and not (isinstance(body, dict) and "ac" in body):
+        return [(None, {"url": url, "now": None, "ac": None, "body": body})]  # schema drift: keep it all
     out = []
-    for ac in body.get("ac") or []:
+    for ac in acs or []:
         hex_ = ac.get("hex") if isinstance(ac, dict) else None
-        out.append((hex_.encode() if hex_ else None, {"url": url, "now": body.get("now"), "ac": ac}))
+        out.append((str(hex_).encode() if hex_ else None, {"url": url, "now": body.get("now"), "ac": ac}))
     return out
+
+
+def _has_aircraft_list(body: Any) -> bool:
+    return isinstance(body, dict) and isinstance(body.get("ac"), list | None) and "ac" in body
 
 
 def _retry_after(resp: httpx.Response) -> float:
@@ -66,7 +74,8 @@ class _Poller:
         self.backoff.pop(url, None)
         for key, record in split_aircraft(url, body):
             await self.sink.send(TOPICS["adsb"], key, make_envelope("adsb", record))
-        self.hb.beat()
+        if _has_aircraft_list(body):  # unexpected shape: archived, but let the monitor go red
+            self.hb.beat()
 
 
 async def run_adsb(settings: Settings, regions: list[Region], sink: Sink, hb: Heartbeat, client: httpx.AsyncClient) -> None:

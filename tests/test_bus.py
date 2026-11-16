@@ -30,3 +30,16 @@ async def test_failed_delivery_raises_on_next_send():
     await asyncio.sleep(0)
     with pytest.raises(RuntimeError, match="broker down"):
         await sink.send("t", None, b"v2")
+
+
+async def test_flush_raises_pending_delivery_error():
+    class FlushProducer(FakeProducer):
+        async def flush(self):
+            self.futures[0].set_exception(RuntimeError("lost"))
+            await asyncio.sleep(0)
+
+    p = FlushProducer()
+    sink = KafkaSink("x", producer=p)
+    await sink.send("t", None, b"v")
+    with pytest.raises(RuntimeError, match="lost"):
+        await sink.flush()

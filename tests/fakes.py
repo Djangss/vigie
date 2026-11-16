@@ -4,3 +4,6 @@ class MemorySink:
 
     async def send(self, topic, key, value):
         self.sent.append((topic, key, value))
+
+    async def flush(self):
+        pass

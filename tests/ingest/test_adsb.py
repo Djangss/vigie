@@ -40,7 +40,7 @@ def test_split_handles_missing_hex_and_empty():
     out = split_aircraft("u", {"now": 1, "ac": [{"hex": "ae1234"}, {"flight": "X"}]})
     assert out[0] == (b"ae1234", {"url": "u", "now": 1, "ac": {"hex": "ae1234"}})
     assert out[1][0] is None
-    assert split_aircraft("u", {"now": 1}) == []
+    assert split_aircraft("u", {"now": 1})[0][1]["body"] == {"now": 1}  # missing "ac" = drift, archived whole
     assert split_aircraft("u", {"now": 1, "ac": None}) == []
 
 
@@ -94,3 +94,22 @@ async def test_429_without_header_waits_rate_limit_min(respx_mock, monkeypatch):
         p = adsb._Poller(client, MemorySink(), Heartbeat(None))
         await p.poll(MIL_URL)
     assert 59 < p.not_before[MIL_URL] - adsb.time.monotonic() <= 60
+
+
+def test_split_unexpected_body_archived_whole():
+    assert split_aircraft("u", {"aircraft": [1]}) == [(None, {"url": "u", "now": None, "ac": None, "body": {"aircraft": [1]}})]
+    assert split_aircraft("u", None)[0][0] is None
+    assert split_aircraft("u", [1, 2])[0][1]["body"] == [1, 2]
+
+
+def test_split_non_string_hex_coerced():
+    assert split_aircraft("u", {"ac": [{"hex": 123}]})[0][0] == b"123"
+
+
+async def test_no_heartbeat_when_body_unexpected(respx_mock):
+    respx_mock.get(MIL_URL).respond(200, json={"renamed": []})
+    hb = Heartbeat(None)
+    sink = MemorySink()
+    async with httpx.AsyncClient() as client:
+        await adsb._Poller(client, sink, hb).poll(MIL_URL)
+    assert len(sink.sent) == 1 and hb._active is False

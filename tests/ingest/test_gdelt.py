@@ -83,3 +83,16 @@ async def test_follows_http_to_https_redirect(respx_mock, tmp_path):
     sink = MemorySink()
     await cycle(tmp_path, sink)
     assert [k for _, k, _ in sink.sent] == [b"111", b"222"]
+
+
+class FailingFlushSink(MemorySink):
+    async def flush(self):
+        raise RuntimeError("broker down")
+
+
+async def test_state_not_written_if_delivery_fails(respx_mock, tmp_path):
+    respx_mock.get(LASTUPDATE_URL).respond(200, text=LASTUPDATE)
+    respx_mock.get(EXPORT).respond(200, content=ZIP)
+    with pytest.raises(RuntimeError):
+        await cycle(tmp_path, FailingFlushSink())
+    assert not (tmp_path / "gdelt_last.txt").exists()

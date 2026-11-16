@@ -39,11 +39,12 @@ services:
     image: redpandadata/redpanda:v26.1.20
     depends_on: {redpanda: {condition: service_healthy}}
     entrypoint: ["/bin/bash", "-c"]
+    # retention.bytes is PER PARTITION: 6 GiB x 3 partitions x 3 topics = 54 GiB max on the 150 GB disk
     # create is idempotent-ish: it fails on existing topics, so success = all three describable
     command:
       - >-
         rpk topic create raw.ais raw.adsb raw.gdelt -p 3 -X brokers=redpanda:9092
-        -c retention.ms=604800000 -c retention.bytes=21474836480;
+        -c retention.ms=604800000 -c retention.bytes=6442450944;
         rpk topic describe raw.ais raw.adsb raw.gdelt -X brokers=redpanda:9092 > /dev/null
 
   ingest-ais: {<<: *vigie, command: ["ingest-ais"]}

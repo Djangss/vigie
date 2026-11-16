@@ -53,6 +53,7 @@ async def ingest_once(settings: Settings, sink: Sink, hb: Heartbeat, client: htt
         return
     for row in rows:
         await sink.send(TOPICS["gdelt"], row[0].encode(), make_envelope("gdelt", {"file": url, "row": row}))
+    await sink.flush()  # only mark the file done once Redpanda has every row
     settings.state_dir.mkdir(parents=True, exist_ok=True)
     tmp = state.with_suffix(".tmp")
     tmp.write_text(url)

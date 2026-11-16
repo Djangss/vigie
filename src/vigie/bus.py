@@ -6,6 +6,8 @@ from aiokafka import AIOKafkaProducer
 class Sink(Protocol):
     async def send(self, topic: str, key: bytes | None, value: bytes) -> None: ...
 
+    async def flush(self) -> None: ...
+
 
 class KafkaSink:
     """Batched producer. send() only enqueues; a failed delivery is re-raised on the next send(),
@@ -30,6 +32,12 @@ class KafkaSink:
     def _on_done(self, fut) -> None:
         if not fut.cancelled() and fut.exception() and self._error is None:
             self._error = fut.exception()
+
+    async def flush(self) -> None:
+        """Wait until everything sent so far is delivered; raise if any of it failed."""
+        await self._producer.flush()
+        if self._error:
+            raise self._error
 
     async def send(self, topic: str, key: bytes | None, value: bytes) -> None:
         if self._error:

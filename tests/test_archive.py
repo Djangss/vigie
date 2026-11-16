@@ -108,3 +108,26 @@ async def test_no_commit_when_write_fails_then_retries(fast, tmp_path, monkeypat
     task.cancel()
     assert calls == [2, 2]  # same batch retried, not dropped
     assert consumer.commits == 1
+
+
+async def test_getmany_never_overfills_batch(fast, tmp_path, monkeypatch):
+    monkeypatch.setattr(archive, "FLUSH_RECORDS", 3)
+    monkeypatch.setattr(archive, "FLUSH_S", 999)
+    asked = []
+
+    class Recording(FakeConsumer):
+        async def getmany(self, timeout_ms=0, max_records=None):
+            asked.append(max_records)
+            return await super().getmany(timeout_ms, max_records)
+
+    consumer = Recording([[kmsg(0), kmsg(1)]])
+    task = asyncio.create_task(
+        run_archiver(Settings(s3_bucket=str(tmp_path)), LocalFileSystem(), Heartbeat(None), lambda _: consumer)
+    )
+    await asyncio.sleep(0.03)
+    task.cancel()
+    assert asked[0] == 3 and asked[1] == 1
+
+
+def test_flush_records_fits_256m():
+    assert archive.FLUSH_RECORDS <= 10_000

@@ -22,7 +22,7 @@ from vigie.heartbeat import Heartbeat
 
 log = logging.getLogger(__name__)
 
-FLUSH_RECORDS = 50_000
+FLUSH_RECORDS = 10_000  # bytes + strings + Arrow copies must fit the 256m container
 FLUSH_S = 300.0
 RETRY_S = 30.0
 POLL_MS = 1000
@@ -104,7 +104,7 @@ async def run_archiver(
     first_at = 0.0
     try:
         while True:
-            for msgs in (await consumer.getmany(timeout_ms=POLL_MS, max_records=FLUSH_RECORDS)).values():
+            for msgs in (await consumer.getmany(timeout_ms=POLL_MS, max_records=FLUSH_RECORDS - len(batch))).values():
                 for m in msgs:
                     if not batch:
                         first_at = time.monotonic()
