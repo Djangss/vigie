@@ -32,8 +32,8 @@ async def run_briefly(regions, seconds=0.15):
 
 def test_urls():
     urls = adsb_urls(load_regions(Path("config/regions.yaml")))
-    assert urls[0] == "https://api.adsb.lol/v2/point/15.0/42.0/250"
-    assert len(urls) == 9
+    assert urls[0] == "https://api.adsb.lol/v2/point/55.0/15.0/250"
+    assert len(urls) == 12
 
 
 def test_split_handles_missing_hex_and_empty():

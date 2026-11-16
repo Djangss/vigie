@@ -12,6 +12,7 @@ class Region:
     name: str
     bbox: tuple[float, float, float, float]  # lat_min, lon_min, lat_max, lon_max
     adsb_points: tuple[tuple[float, float, int], ...]  # lat, lon, radius_nm
+    ais: bool = True  # False where free AIS has no coverage: aircraft-only region
 
 
 def load_regions(path: Path) -> list[Region]:
@@ -25,7 +26,7 @@ def load_regions(path: Path) -> list[Region]:
         for p in points:
             if not 0 < p[2] <= MAX_RADIUS_NM:
                 raise ValueError(f"region {name}: radius {p[2]} not in 1..{MAX_RADIUS_NM}")
-        regions.append(Region(name, (lat_min, lon_min, lat_max, lon_max), points))
+        regions.append(Region(name, (lat_min, lon_min, lat_max, lon_max), points, bool(r.get("ais", True))))
     return regions
 
 

@@ -42,7 +42,7 @@ asset does), correlated with the region's geopolitical and economic context, to 
   trade-offs, post-mortems.
 
 **Non-goals**
-- Global coverage. Focus on **2–3 regions** (builder's default below).
+- Global coverage. Focus on **3 full regions + 2 aircraft-only** (see §6, Regions).
 - Real-time UI polish. A functional map/dashboard is enough; the work is the platform and agents.
 - Paid data sources. Free/open only.
 - Being a production product for others.
@@ -136,11 +136,18 @@ A leaves room to bolt on one managed piece later for CV keywords.
   it does not depend on THOR. The analyst agent is on demand. Local LLMs on THOR handle bulk
   jobs (e.g. labeling GDELT events).
 - **Evals:** Mathieu writes ~30 questions anchored on documented real events in the focus
-  regions (e.g. Red Sea shipping diversions, Baltic cable incidents), each with expected
+  regions (e.g. Baltic cable incidents, Black Sea / Bosporus shadow-fleet transits), each with expected
   evidence. Target before calling G4 done: ≥ 90% of claims cite real rows, 0 uncited motive
   claims. The harness is built early and grows with the agent.
 - **Exposure:** dashboard and agent UI private behind SSO. Public write-up shows aggregates,
   charts and methods only, no raw feed redistribution.
+- **Regions (decided 2026-11-16, from measured coverage):** free AIS (aisstream) comes from
+  shore volunteers and saw 0 ships in the Red Sea and Hormuz and ~0 in the Taiwan Strait; the
+  Red Sea also had 0 aircraft on adsb.lol. Full regions (ships + aircraft): **Baltic**,
+  **Eastern Mediterranean**, **Black Sea + Bosporus** (shadow fleet, cable incidents, Levant,
+  Turkish straits). Aircraft-only: **Taiwan Strait**, **Strait of Hormuz / Gulf**. Satellite AIS
+  (e.g. Global Fishing Watch gap events, delayed) is a P2 option for blind regions.
+  Config: `config/regions.yaml` (`ais: false` = aircraft-only).
 - **Repo:** new, clean repo `vigie`. Nothing reused from Aether beyond lessons.
 
 ## 7. Left to the builder
@@ -149,8 +156,6 @@ A leaves room to bolt on one managed piece later for CV keywords.
   against the 12 GB RAM budget and document the trade-off.
 - Iceberg catalog (REST catalog e.g. Lakekeeper/Polaris vs SQL catalog).
 - Query engine for interactive/agent queries (DuckDB vs Trino) given RAM limits.
-- Exact focus regions. **Default:** Red Sea / Bab-el-Mandeb + Gulf of Aden, Baltic Sea, and
-  Taiwan Strait — each has active military air traffic, chokepoint shipping, and GDELT density.
 - Geospatial indexing (H3 resolution) for jamming cells and regional aggregates.
 - Agent framework (or none) and model routing between local and free-tier providers.
 - Dashboard tech (Grafana vs small React app — he knows both).

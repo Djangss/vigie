@@ -13,9 +13,16 @@ def write(tmp_path, body):
 
 def test_load_default_regions():
     regions = load_regions(Path("config/regions.yaml"))
-    assert {r.name for r in regions} == {"red_sea", "baltic", "taiwan_strait"}
+    assert {r.name for r in regions} == {"baltic", "east_med", "black_sea", "taiwan_strait", "hormuz_gulf"}
     assert all(p[2] <= 250 for r in regions for p in r.adsb_points)
-    assert regions[0].bbox == (10.0, 32.0, 30.0, 52.0)
+    assert regions[0].bbox == (53.5, 9.5, 66.0, 30.5)
+    # free AIS has no coverage there (measured 2026-11-16): aircraft-only
+    assert {r.name for r in regions if not r.ais} == {"taiwan_strait", "hormuz_gulf"}
+
+
+def test_ais_defaults_true(tmp_path):
+    p = write(tmp_path, "regions:\n  x: {bbox: [10, 32, 30, 52], adsb_points: []}\n")
+    assert load_regions(p)[0].ais is True
 
 
 def test_rejects_inverted_bbox(tmp_path):

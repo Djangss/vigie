@@ -1,8 +1,14 @@
-# Focus regions (spec §7 default). bbox = [lat_min, lon_min, lat_max, lon_max]; adsb_points = [lat, lon, radius_nm<=250]
+# Focus regions. bbox = [lat_min, lon_min, lat_max, lon_max]; adsb_points = [lat, lon, radius_nm<=250]
+# ais: false = aircraft-only. Coverage measured 2026-11-16: free AIS (aisstream) saw 0 ships in the
+# Red Sea and Hormuz and ~0 in the Taiwan Strait; Red Sea had 0 aircraft too, so it was dropped.
 regions:
-  red_sea:        {bbox: [10.0, 32.0, 30.0, 52.0],
-                   adsb_points: [[15.0, 42.0, 250], [13.0, 48.0, 250], [22.0, 38.0, 250], [27.5, 34.0, 250]]}
   baltic:         {bbox: [53.5, 9.5, 66.0, 30.5],
                    adsb_points: [[55.0, 15.0, 250], [58.0, 20.0, 250], [60.0, 25.0, 250], [63.0, 20.0, 250]]}
-  taiwan_strait:  {bbox: [20.0, 115.0, 27.0, 125.0],
+  east_med:       {bbox: [31.0, 28.0, 37.5, 36.5],
+                   adsb_points: [[34.0, 30.5, 250], [34.0, 35.0, 250]]}
+  black_sea:      {bbox: [40.5, 27.0, 47.0, 42.0],
+                   adsb_points: [[41.5, 29.0, 250], [44.0, 33.0, 250], [43.5, 39.0, 250]]}
+  taiwan_strait:  {bbox: [20.0, 115.0, 27.0, 125.0], ais: false,
                    adsb_points: [[24.0, 120.0, 250]]}
+  hormuz_gulf:    {bbox: [23.5, 47.5, 30.5, 57.5], ais: false,
+                   adsb_points: [[26.5, 55.0, 250], [28.5, 50.0, 250]]}

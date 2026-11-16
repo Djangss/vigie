@@ -65,8 +65,8 @@ async def run_briefly(conns, seconds=0.2):
 def test_subscription_boxes():
     sub = build_subscription("k", REGIONS)
     assert sub["APIKey"] == "k"
-    assert sub["BoundingBoxes"][0] == [[10.0, 32.0], [30.0, 52.0]]
-    assert len(sub["BoundingBoxes"]) == 3
+    assert sub["BoundingBoxes"][0] == [[53.5, 9.5], [66.0, 30.5]]
+    assert len(sub["BoundingBoxes"]) == 3  # aircraft-only regions are not subscribed
 
 
 def test_key_missing_metadata_is_none():

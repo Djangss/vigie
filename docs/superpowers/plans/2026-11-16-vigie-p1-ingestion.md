@@ -16,7 +16,7 @@
 - Raw layer is immutable and kept for the whole run; it is the system of record (Hetzner Object Storage), not the Oracle volume.
 - Free/open sources only; no redistribution of raw feeds. ODbL attribution for adsb.lol.
 - Scope: state/military assets, commercial shipping, area-level signals. Never add filters or features targeting private individuals.
-- Focus regions (default, from spec): Red Sea / Bab-el-Mandeb + Gulf of Aden, Baltic Sea, Taiwan Strait.
+- Focus regions (spec §6, measured coverage): Baltic, Eastern Mediterranean, Black Sea + Bosporus (ships + aircraft); Taiwan Strait, Hormuz/Gulf (aircraft-only, `ais: false`).
 - Memory budget on node: Redpanda `--memory 2G --smp 1`; each Python service `mem_limit: 256m`.
 - Redpanda topic retention: 7 days and 6 GiB per partition (54 GiB max across 3 topics x 3 partitions; local disk is scratch, archive is truth).
 - Secrets only in `deploy/.env` (gitignored) and `infra/oracle/terraform.tfvars` (gitignored). Never committed, never logged.
