@@ -16,6 +16,7 @@ from vigie.ingest.adsb import MIL_URL, adsb_urls, run_adsb, split_aircraft
 def fast(monkeypatch):
     monkeypatch.setattr(adsb, "BACKOFF_MIN", 0.01)
     monkeypatch.setattr(adsb, "POINT_GAP_S", 0.0)
+    monkeypatch.setattr(adsb, "RATE_LIMIT_MIN", 0.01)
 
 
 async def run_briefly(regions, seconds=0.15):
@@ -75,3 +76,21 @@ async def test_region_points_polled(respx_mock):
     sink = await run_briefly(regions)
     assert route.call_count >= 9
     assert all(t == "raw.adsb" for t, _, _ in sink.sent)
+
+
+async def test_429_honours_retry_after(respx_mock, monkeypatch):
+    monkeypatch.setattr(adsb, "RATE_LIMIT_MIN", 60)
+    respx_mock.get(MIL_URL).respond(429, headers={"Retry-After": "120"})
+    async with httpx.AsyncClient() as client:
+        p = adsb._Poller(client, MemorySink(), Heartbeat(None))
+        await p.poll(MIL_URL)
+    assert 119 < p.not_before[MIL_URL] - adsb.time.monotonic() <= 120
+
+
+async def test_429_without_header_waits_rate_limit_min(respx_mock, monkeypatch):
+    monkeypatch.setattr(adsb, "RATE_LIMIT_MIN", 60)
+    respx_mock.get(MIL_URL).respond(429)
+    async with httpx.AsyncClient() as client:
+        p = adsb._Poller(client, MemorySink(), Heartbeat(None))
+        await p.poll(MIL_URL)
+    assert 59 < p.not_before[MIL_URL] - adsb.time.monotonic() <= 60

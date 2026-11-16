@@ -72,3 +72,14 @@ async def test_export_404_keeps_state(respx_mock, tmp_path):
 async def test_lastupdate_down_survives(respx_mock, tmp_path):
     respx_mock.get(LASTUPDATE_URL).mock(side_effect=httpx.ConnectError("down"))
     await cycle(tmp_path, MemorySink())  # no exception
+
+
+async def test_follows_http_to_https_redirect(respx_mock, tmp_path):
+    assert LASTUPDATE_URL.startswith("https://")
+    https_export = EXPORT.replace("http://", "https://")
+    respx_mock.get(LASTUPDATE_URL).respond(200, text=LASTUPDATE)
+    respx_mock.get(EXPORT).respond(301, headers={"Location": https_export})
+    respx_mock.get(https_export).respond(200, content=ZIP)
+    sink = MemorySink()
+    await cycle(tmp_path, sink)
+    assert [k for _, k, _ in sink.sent] == [b"111", b"222"]

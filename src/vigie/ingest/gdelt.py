@@ -16,7 +16,7 @@ from vigie.heartbeat import Heartbeat
 
 log = logging.getLogger(__name__)
 
-LASTUPDATE_URL = "http://data.gdeltproject.org/gdeltv2/lastupdate.txt"
+LASTUPDATE_URL = "https://data.gdeltproject.org/gdeltv2/lastupdate.txt"
 CYCLE_S = 300.0
 STATE_FILE = "gdelt_last.txt"
 
@@ -40,12 +40,12 @@ def iter_export_rows(zip_bytes: bytes) -> Iterator[list[str]]:
 async def ingest_once(settings: Settings, sink: Sink, hb: Heartbeat, client: httpx.AsyncClient) -> None:
     state = settings.state_dir / STATE_FILE
     try:
-        r = await client.get(LASTUPDATE_URL, timeout=30)
+        r = await client.get(LASTUPDATE_URL, timeout=30, follow_redirects=True)
         r.raise_for_status()
         url = parse_lastupdate(r.text)
         if not url or (state.exists() and state.read_text() == url):
             return
-        z = await client.get(url, timeout=120)
+        z = await client.get(url, timeout=120, follow_redirects=True)  # lastupdate lists http:// URLs that 301 to https
         z.raise_for_status()
         rows = list(iter_export_rows(z.content))  # parse fully first: a corrupt zip sends nothing
     except (httpx.HTTPError, zipfile.BadZipFile) as e:

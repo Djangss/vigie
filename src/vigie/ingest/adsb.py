@@ -18,6 +18,7 @@ MIL_URL = f"{ADSB_BASE}/v2/mil"
 USER_AGENT = "vigie/0.1 (+https://github.com/Djangss/vigie)"
 TIMEOUT_S = 10.0
 BACKOFF_MIN, BACKOFF_MAX = 1.0, 300.0
+RATE_LIMIT_MIN = 60.0  # adsb.lol sends no rate-limit headers; a 429 means slow down hard
 POINT_GAP_S = 1.0  # spacing between region requests, to stay polite
 
 
@@ -31,6 +32,13 @@ def split_aircraft(url: str, body: dict) -> list[tuple[bytes | None, dict]]:
         hex_ = ac.get("hex") if isinstance(ac, dict) else None
         out.append((hex_.encode() if hex_ else None, {"url": url, "now": body.get("now"), "ac": ac}))
     return out
+
+
+def _retry_after(resp: httpx.Response) -> float:
+    try:
+        return float(resp.headers.get("Retry-After", 0))
+    except ValueError:  # HTTP-date form: ignore, use the floor
+        return 0.0
 
 
 class _Poller:
@@ -48,7 +56,11 @@ class _Poller:
             body = r.json()
         except (httpx.HTTPError, ValueError) as e:  # 429/5xx/timeout/bad JSON: skip this URL for a while
             b = min(self.backoff.get(url, BACKOFF_MIN / 2) * 2, BACKOFF_MAX)
-            self.backoff[url], self.not_before[url] = b, time.monotonic() + b
+            self.backoff[url] = b
+            resp = getattr(e, "response", None)
+            if resp is not None and resp.status_code == 429:
+                b = max(_retry_after(resp), RATE_LIMIT_MIN)
+            self.not_before[url] = time.monotonic() + b
             log.warning("adsb poll %s failed (%r), backing off %.0fs", url, e, b)
             return
         self.backoff.pop(url, None)

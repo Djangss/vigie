@@ -44,8 +44,8 @@ class Settings:
     s3_region: str | None = None
     kuma_push: dict[str, str | None] = field(default_factory=dict)
     state_dir: Path = Path("/data/state")
-    adsb_poll_s: float = 30
-    mil_poll_s: float = 15
+    adsb_poll_s: float = 60
+    mil_poll_s: float = 30
     regions_path: Path = Path("config/regions.yaml")
 
     @classmethod
