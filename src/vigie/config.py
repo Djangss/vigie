@@ -41,6 +41,7 @@ class Settings:
     s3_access_key: str | None = None
     s3_secret_key: str | None = None
     s3_bucket: str = "vigie-raw"
+    s3_region: str | None = None
     kuma_push: dict[str, str | None] = field(default_factory=dict)
     state_dir: Path = Path("/data/state")
     adsb_poll_s: float = 30
@@ -57,6 +58,7 @@ class Settings:
             s3_access_key=_env("S3_ACCESS_KEY"),
             s3_secret_key=_env("S3_SECRET_KEY"),
             s3_bucket=_env("S3_BUCKET") or d.s3_bucket,
+            s3_region=_env("S3_REGION"),
             kuma_push={k: _env(f"KUMA_PUSH_{k.upper()}") for k in ("ais", "adsb", "gdelt", "archive")},
             state_dir=Path(_env("STATE_DIR") or d.state_dir),
             adsb_poll_s=float(_env("ADSB_POLL_S") or d.adsb_poll_s),
