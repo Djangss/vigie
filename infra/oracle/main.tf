@@ -21,12 +21,6 @@ variable "ssh_public_key_path" {
   default = "~/.ssh/id_ed25519.pub"
 }
 
-# Open to the world until Tailscale is up, then set to a narrow CIDR or remove the rule.
-variable "ssh_cidr" {
-  type    = string
-  default = "0.0.0.0/0"
-}
-
 variable "ocpus" {
   type    = number
   default = 2
@@ -104,14 +98,7 @@ resource "oci_core_security_list" "node" {
     protocol    = "all"
   }
 
-  ingress_security_rules {
-    source   = var.ssh_cidr
-    protocol = "6" # TCP
-    tcp_options {
-      min = 22
-      max = 22
-    }
-  }
+  # No public SSH: admin access is over Tailscale only (ssh ubuntu@vigie-node).
 
   # Tailscale direct connections (WireGuard over UDP); without it traffic falls back to DERP relays.
   ingress_security_rules {
