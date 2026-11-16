@@ -39,7 +39,7 @@
 - [ ] Hetzner Console → Object Storage: create bucket `vigie-raw` (region fsn1 or nbg1), create S3 credentials. Put endpoint + keys in `deploy/.env`.
 - [ ] aisstream.io: sign in with GitHub, create API key → `AISSTREAM_API_KEY` in `deploy/.env`.
 - [ ] Tailscale: create a reusable, pre-approved auth key for the node.
-- [ ] Uptime Kuma (Hetzner): create 4 **Push** monitors (`vigie-ais`, `vigie-adsb`, `vigie-gdelt`, `vigie-archive`), heartbeat interval 300 s, ntfy notification attached. Put push URLs in `deploy/.env`.
+- [ ] Uptime Kuma (Hetzner): create 4 **Push** monitors (`vigie-ais`, `vigie-adsb`, `vigie-gdelt`, `vigie-archive`), heartbeat interval 300 s (`vigie-gdelt`: 1200 s, GDELT publishes every 15 min), ntfy notification attached. Put push URLs in `deploy/.env`.
 
 ---
 
