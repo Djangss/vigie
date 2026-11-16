@@ -33,7 +33,7 @@ def build_subscription(api_key: str, regions: list[Region]) -> dict:
     # aisstream corner format: [[lat, lon], [lat, lon]]
     return {
         "APIKey": api_key,
-        "BoundingBoxes": [[[r.bbox[0], r.bbox[1]], [r.bbox[2], r.bbox[3]]] for r in regions],
+        "BoundingBoxes": [[[r.bbox[0], r.bbox[1]], [r.bbox[2], r.bbox[3]]] for r in regions if r.ais],
     }
 
 
