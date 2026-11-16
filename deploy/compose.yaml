@@ -1,0 +1,57 @@
+# Data node stack. Secrets in deploy/.env (see .env.example). On the node, Docker's data-root
+# should live on the /data volume so these named volumes land on the 150 GB disk.
+x-vigie: &vigie
+  image: vigie:latest
+  build: {context: .., dockerfile: deploy/Dockerfile}
+  env_file: .env
+  environment:
+    KAFKA_BOOTSTRAP: redpanda:9092
+    STATE_DIR: /state
+    REGIONS_PATH: /app/config/regions.yaml
+  restart: unless-stopped
+  mem_limit: 256m
+  logging: {driver: json-file, options: {max-size: 20m, max-file: "3"}}
+  depends_on:
+    topics: {condition: service_completed_successfully}
+
+services:
+  redpanda:
+    image: redpandadata/redpanda:v26.1.20
+    command:
+      - redpanda start
+      - --smp 1
+      - --memory 2G
+      - --reserve-memory 0M
+      - --overprovisioned
+      - --check=false
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+    ports: ["127.0.0.1:19092:19092"]
+    volumes: [redpanda-data:/var/lib/redpanda/data]
+    mem_limit: 2560m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 10s
+      retries: 30
+
+  topics:
+    image: redpandadata/redpanda:v26.1.20
+    depends_on: {redpanda: {condition: service_healthy}}
+    entrypoint: ["/bin/bash", "-c"]
+    # retention.bytes is PER PARTITION: 6 GiB x 3 partitions x 3 topics = 54 GiB max on the 150 GB disk
+    # create is idempotent-ish: it fails on existing topics, so success = all three describable
+    command:
+      - >-
+        rpk topic create raw.ais raw.adsb raw.gdelt -p 3 -X brokers=redpanda:9092
+        -c retention.ms=604800000 -c retention.bytes=6442450944;
+        rpk topic describe raw.ais raw.adsb raw.gdelt -X brokers=redpanda:9092 > /dev/null
+
+  ingest-ais: {<<: *vigie, command: ["ingest-ais"]}
+  ingest-adsb: {<<: *vigie, command: ["ingest-adsb"]}
+  ingest-gdelt: {<<: *vigie, command: ["ingest-gdelt"], volumes: [state:/state]}
+  archive: {<<: *vigie, command: ["archive"]}
+
+volumes:
+  redpanda-data:
+  state:

@@ -18,7 +18,7 @@
 - Scope: state/military assets, commercial shipping, area-level signals. Never add filters or features targeting private individuals.
 - Focus regions (default, from spec): Red Sea / Bab-el-Mandeb + Gulf of Aden, Baltic Sea, Taiwan Strait.
 - Memory budget on node: Redpanda `--memory 2G --smp 1`; each Python service `mem_limit: 256m`.
-- Redpanda topic retention: 7 days and 20 GB per topic max (local disk is scratch, archive is truth).
+- Redpanda topic retention: 7 days and 6 GiB per partition (54 GiB max across 3 topics x 3 partitions; local disk is scratch, archive is truth).
 - Secrets only in `deploy/.env` (gitignored) and `infra/oracle/terraform.tfvars` (gitignored). Never committed, never logged.
 - Commits: Conventional Commits, no Claude attribution lines.
 - Raw envelope is versioned (`"v": 1`); any change to it bumps `v`.
@@ -39,7 +39,7 @@
 - [ ] Hetzner Console → Object Storage: create bucket `vigie-raw` (region fsn1 or nbg1), create S3 credentials. Put endpoint + keys in `deploy/.env`.
 - [ ] aisstream.io: sign in with GitHub, create API key → `AISSTREAM_API_KEY` in `deploy/.env`.
 - [ ] Tailscale: create a reusable, pre-approved auth key for the node.
-- [ ] Uptime Kuma (Hetzner): create 4 **Push** monitors (`vigie-ais`, `vigie-adsb`, `vigie-gdelt`, `vigie-archive`), heartbeat interval 300 s, ntfy notification attached. Put push URLs in `deploy/.env`.
+- [ ] Uptime Kuma (Hetzner): create 4 **Push** monitors (`vigie-ais`, `vigie-adsb`, `vigie-gdelt`, `vigie-archive`), heartbeat interval 300 s (`vigie-gdelt`: 1200 s, GDELT publishes every 15 min), ntfy notification attached. Put push URLs in `deploy/.env`.
 
 ---
 
@@ -315,7 +315,7 @@ For the last test, `run_archiver` takes an optional `consumer_factory` parameter
 - Consumes: `run_ais`, `run_adsb`, `run_gdelt`, `run_archiver`, `KafkaSink`, `Heartbeat`, `Settings.from_env`, `load_regions`
 - Produces: `python -m vigie {ingest-ais|ingest-adsb|ingest-gdelt|archive}`; S3 via `pyarrow.fs.S3FileSystem(endpoint_override=settings.s3_endpoint, access_key=…, secret_key=…, scheme="https")`
 
-Compose services: `redpanda` (`redpandadata/redpanda`, pin a current version tag; `--smp 1 --memory 2G --overprovisioned --mode dev-container` off in prod, data on `/data/redpanda`), a one-shot `topics` service running `rpk topic create raw.ais raw.adsb raw.gdelt -p 3 -c retention.ms=604800000 -c retention.bytes=21474836480`, then `ingest-ais`, `ingest-adsb`, `ingest-gdelt`, `archive` (same image, `restart: unless-stopped`, `mem_limit: 256m`, `env_file: .env`, `/data/state` volume for gdelt). Dockerfile: `python:3.12-slim`, uv install from lockfile, multi-arch-safe (no x86-only wheels).
+Compose services: `redpanda` (`redpandadata/redpanda`, pin a current version tag; `--smp 1 --memory 2G --overprovisioned --mode dev-container` off in prod, data on `/data/redpanda`), a one-shot `topics` service running `rpk topic create raw.ais raw.adsb raw.gdelt -p 3 -c retention.ms=604800000 -c retention.bytes=6442450944`, then `ingest-ais`, `ingest-adsb`, `ingest-gdelt`, `archive` (same image, `restart: unless-stopped`, `mem_limit: 256m`, `env_file: .env`, `/data/state` volume for gdelt). Dockerfile: `python:3.12-slim`, uv install from lockfile, multi-arch-safe (no x86-only wheels).
 
 - [ ] **Step 1: Write the smoke test** (marker `integration`, skipped unless `VIGIE_IT=1`): starts nothing itself; assumes `docker compose up redpanda topics` on localhost; produces one envelope per topic via `KafkaSink`, runs `run_archiver` with `LocalFileSystem` and flush thresholds patched to 1 record, asserts 3 Parquet files appear under `tmp_path`.
 - [ ] **Step 2: Run** `cd deploy && docker compose up -d redpanda topics && cd .. && VIGIE_IT=1 uv run pytest -m integration -q` → FAIL before `__main__`/wiring exists, PASS after.

@@ -1,0 +1,8 @@
+# Focus regions (spec §7 default). bbox = [lat_min, lon_min, lat_max, lon_max]; adsb_points = [lat, lon, radius_nm<=250]
+regions:
+  red_sea:        {bbox: [10.0, 32.0, 30.0, 52.0],
+                   adsb_points: [[15.0, 42.0, 250], [13.0, 48.0, 250], [22.0, 38.0, 250], [27.5, 34.0, 250]]}
+  baltic:         {bbox: [53.5, 9.5, 66.0, 30.5],
+                   adsb_points: [[55.0, 15.0, 250], [58.0, 20.0, 250], [60.0, 25.0, 250], [63.0, 20.0, 250]]}
+  taiwan_strait:  {bbox: [20.0, 115.0, 27.0, 125.0],
+                   adsb_points: [[24.0, 120.0, 250]]}
