@@ -16,9 +16,16 @@ from vigie.heartbeat import Heartbeat
 
 log = logging.getLogger(__name__)
 
-LASTUPDATE_URL = "https://data.gdeltproject.org/gdeltv2/lastupdate.txt"
+# data.gdeltproject.org is a CDN in front of a GCS bucket; some edges (seen from Oracle Paris) serve a
+# stale empty 404 for files published minutes ago. Reading the bucket directly is always current.
+GCS_BASE = "https://storage.googleapis.com/data.gdeltproject.org/"
+LASTUPDATE_URL = GCS_BASE + "gdeltv2/lastupdate.txt"
 CYCLE_S = 300.0
 STATE_FILE = "gdelt_last.txt"
+
+
+def gcs_url(url: str) -> str:
+    return GCS_BASE + url.split("data.gdeltproject.org/", 1)[1] if "data.gdeltproject.org/" in url else url
 
 
 def parse_lastupdate(text: str) -> str | None:
@@ -45,7 +52,7 @@ async def ingest_once(settings: Settings, sink: Sink, hb: Heartbeat, client: htt
         url = parse_lastupdate(r.text)
         if not url or (state.exists() and state.read_text() == url):
             return
-        z = await client.get(url, timeout=120, follow_redirects=True)  # lastupdate lists http:// URLs that 301 to https
+        z = await client.get(gcs_url(url), timeout=120, follow_redirects=True)  # listed URLs are CDN http://; read the bucket
         z.raise_for_status()
         rows = list(iter_export_rows(z.content))  # parse fully first: a corrupt zip sends nothing
     except (httpx.HTTPError, zipfile.BadZipFile) as e:
