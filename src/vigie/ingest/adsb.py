@@ -1,4 +1,4 @@
-"""adsb.lol poller: military feed + focus-region points -> raw.adsb, one message per aircraft, keyed by hex."""
+"""adsb.fi open-data poller: military feed + focus-region points -> raw.adsb, one message per aircraft, keyed by hex."""
 
 import asyncio
 import logging
@@ -14,18 +14,19 @@ from vigie.heartbeat import Heartbeat
 
 log = logging.getLogger(__name__)
 
-ADSB_BASE = "https://api.adsb.lol"
+ADSB_BASE = "https://opendata.adsb.fi/api"
 MIL_URL = f"{ADSB_BASE}/v2/mil"
 USER_AGENT = "vigie/0.1 (+https://github.com/Djangss/vigie)"
 TIMEOUT_S = 10.0
 BACKOFF_MIN, BACKOFF_MAX = 1.0, 300.0
 RATE_LIMIT_MIN = 60.0  # floor for a 429 pause when no header says how long to wait
 POINT_GAP_S = 3.0  # spacing between region requests, to stay polite
+MIN_GAP_S = 1.5  # adsb.fi allows ~1 req/s per IP; spacing across both loops, measured OK at 1.5 s
 ALL = "*"  # not_before key for a pause that blocks every URL
 
 
 def adsb_urls(regions: list[Region]) -> list[str]:
-    return [f"{ADSB_BASE}/v2/point/{lat}/{lon}/{radius}" for r in regions for lat, lon, radius in r.adsb_points]
+    return [f"{ADSB_BASE}/v3/lat/{lat}/lon/{lon}/dist/{radius}" for r in regions for lat, lon, radius in r.adsb_points]
 
 
 def split_aircraft(url: str, body: Any) -> list[tuple[bytes | None, dict]]:
@@ -44,7 +45,7 @@ def _has_aircraft_list(body: Any) -> bool:
 
 
 def _retry_after(resp: httpx.Response) -> float:
-    """Seconds the server asks us to wait: Retry-After, or x-ratelimit-reset (adsb.lol's daily quota)."""
+    """Seconds the server asks us to wait: Retry-After, or x-ratelimit-reset (e.g. a daily quota)."""
     waits = [0.0]
     for name in ("Retry-After", "x-ratelimit-reset"):
         try:  # x-ratelimit-reset may list several policies ("a, b"): the first is the one that tripped
@@ -60,10 +61,14 @@ class _Poller:
         self.backoff: dict[str, float] = {}
         self.not_before: dict[str, float] = {}
         self.rate_limited = 0.0  # last 429 pause; doubles while 429s continue
+        self.gap_lock, self.last_request = asyncio.Lock(), 0.0
 
     async def poll(self, url: str) -> None:
         if time.monotonic() < max(self.not_before.get(url, 0), self.not_before.get(ALL, 0)):
             return
+        async with self.gap_lock:  # the mil and points loops share one per-IP limit
+            await asyncio.sleep(max(0.0, self.last_request + MIN_GAP_S - time.monotonic()))
+            self.last_request = time.monotonic()
         try:
             r = await self.client.get(url, timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT})
             r.raise_for_status()

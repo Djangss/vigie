@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-MAX_RADIUS_NM = 250  # adsb.lol /v2/point limit
+MAX_RADIUS_NM = 250  # adsb.fi /v3/lat/../lon/../dist limit
 
 
 @dataclass(frozen=True)
