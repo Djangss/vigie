@@ -87,6 +87,17 @@ async def test_429_honours_retry_after(respx_mock, monkeypatch):
     assert 119 < p.not_before[adsb.ALL] - adsb.time.monotonic() <= 120
 
 
+async def test_429_honours_ratelimit_reset(respx_mock, monkeypatch):
+    # adsb.lol daily quota: 429 with x-ratelimit-reset in seconds, far beyond BACKOFF_MAX
+    monkeypatch.setattr(adsb, "RATE_LIMIT_MIN", 60)
+    headers = {"x-ratelimit-limit": "500, 500;w=86400", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "43365"}
+    respx_mock.get(MIL_URL).respond(429, headers=headers)
+    async with httpx.AsyncClient() as client:
+        p = adsb._Poller(client, MemorySink(), Heartbeat(None))
+        await p.poll(MIL_URL)
+    assert 43364 < p.not_before[adsb.ALL] - adsb.time.monotonic() <= 43365
+
+
 async def test_429_without_header_waits_rate_limit_min(respx_mock, monkeypatch):
     monkeypatch.setattr(adsb, "RATE_LIMIT_MIN", 60)
     respx_mock.get(MIL_URL).respond(429)

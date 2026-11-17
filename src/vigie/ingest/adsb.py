@@ -19,7 +19,7 @@ MIL_URL = f"{ADSB_BASE}/v2/mil"
 USER_AGENT = "vigie/0.1 (+https://github.com/Djangss/vigie)"
 TIMEOUT_S = 10.0
 BACKOFF_MIN, BACKOFF_MAX = 1.0, 300.0
-RATE_LIMIT_MIN = 60.0  # adsb.lol sends no rate-limit headers; a 429 means slow down hard
+RATE_LIMIT_MIN = 60.0  # floor for a 429 pause when no header says how long to wait
 POINT_GAP_S = 3.0  # spacing between region requests, to stay polite
 ALL = "*"  # not_before key for a pause that blocks every URL
 
@@ -44,10 +44,14 @@ def _has_aircraft_list(body: Any) -> bool:
 
 
 def _retry_after(resp: httpx.Response) -> float:
-    try:
-        return float(resp.headers.get("Retry-After", 0))
-    except ValueError:  # HTTP-date form: ignore, use the floor
-        return 0.0
+    """Seconds the server asks us to wait: Retry-After, or x-ratelimit-reset (adsb.lol's daily quota)."""
+    waits = [0.0]
+    for name in ("Retry-After", "x-ratelimit-reset"):
+        try:  # x-ratelimit-reset may list several policies ("a, b"): the first is the one that tripped
+            waits.append(float(resp.headers.get(name, "0").split(",")[0]))
+        except ValueError:  # HTTP-date form: ignore, use the floor
+            pass
+    return max(waits)
 
 
 class _Poller:
