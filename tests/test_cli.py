@@ -15,3 +15,15 @@ def test_s3_fs_strips_scheme():
 
     fs = s3_filesystem(Settings(s3_endpoint="https://fsn1.your-objectstorage.com", s3_access_key="a", s3_secret_key="b", s3_region="fsn1"))
     assert fs.region == "fsn1"
+
+
+def test_httpx_request_logs_silenced(monkeypatch):
+    # httpx logs full URLs at INFO, and Kuma push URLs carry their token
+    import logging
+
+    import vigie.__main__ as m
+
+    monkeypatch.setattr(sys, "argv", ["vigie", "archive"])
+    monkeypatch.setattr(m.asyncio, "run", lambda coro: coro.close())
+    m.cli()
+    assert logging.getLogger("httpx").level == logging.WARNING  # explicit: root level is INFO in prod

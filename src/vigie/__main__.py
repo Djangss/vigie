@@ -57,6 +57,7 @@ def cli() -> None:
     ap.add_argument("role", choices=list(ROLES))
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # INFO logs full URLs; Kuma push URLs carry a token
     asyncio.run(main(args.role))
 
 
