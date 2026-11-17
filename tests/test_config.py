@@ -44,4 +44,4 @@ def test_settings_from_env(monkeypatch):
     s = Settings.from_env()
     assert s.kafka_bootstrap == "rp:9092"
     assert s.kuma_push == {"ais": "https://kuma/push/a", "adsb": None, "gdelt": None, "archive": None}
-    assert s.adsb_poll_s == 45 and s.mil_poll_s == 30 and s.s3_bucket == "vigie-raw"
+    assert s.adsb_poll_s == 45 and s.mil_poll_s == 60 and s.s3_bucket == "vigie-raw"

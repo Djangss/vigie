@@ -20,7 +20,8 @@ USER_AGENT = "vigie/0.1 (+https://github.com/Djangss/vigie)"
 TIMEOUT_S = 10.0
 BACKOFF_MIN, BACKOFF_MAX = 1.0, 300.0
 RATE_LIMIT_MIN = 60.0  # adsb.lol sends no rate-limit headers; a 429 means slow down hard
-POINT_GAP_S = 1.0  # spacing between region requests, to stay polite
+POINT_GAP_S = 3.0  # spacing between region requests, to stay polite
+ALL = "*"  # not_before key for a pause that blocks every URL
 
 
 def adsb_urls(regions: list[Region]) -> list[str]:
@@ -54,9 +55,10 @@ class _Poller:
         self.client, self.sink, self.hb = client, sink, hb
         self.backoff: dict[str, float] = {}
         self.not_before: dict[str, float] = {}
+        self.rate_limited = 0.0  # last 429 pause; doubles while 429s continue
 
     async def poll(self, url: str) -> None:
-        if time.monotonic() < self.not_before.get(url, 0):
+        if time.monotonic() < max(self.not_before.get(url, 0), self.not_before.get(ALL, 0)):
             return
         try:
             r = await self.client.get(url, timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT})
@@ -66,12 +68,15 @@ class _Poller:
             b = min(self.backoff.get(url, BACKOFF_MIN / 2) * 2, BACKOFF_MAX)
             self.backoff[url] = b
             resp = getattr(e, "response", None)
-            if resp is not None and resp.status_code == 429:
-                b = max(_retry_after(resp), RATE_LIMIT_MIN)
-            self.not_before[url] = time.monotonic() + b
+            key = url
+            if resp is not None and resp.status_code == 429:  # limit is per client IP: pause every URL
+                self.rate_limited = min(max(self.rate_limited * 2, RATE_LIMIT_MIN), BACKOFF_MAX)
+                b, key = max(_retry_after(resp), self.rate_limited), ALL
+            self.not_before[key] = time.monotonic() + b
             log.warning("adsb poll %s failed (%r), backing off %.0fs", url, e, b)
             return
         self.backoff.pop(url, None)
+        self.rate_limited = 0.0
         for key, record in split_aircraft(url, body):
             await self.sink.send(TOPICS["adsb"], key, make_envelope("adsb", record))
         if _has_aircraft_list(body):  # unexpected shape: archived, but let the monitor go red

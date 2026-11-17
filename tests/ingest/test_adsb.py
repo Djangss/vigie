@@ -84,7 +84,7 @@ async def test_429_honours_retry_after(respx_mock, monkeypatch):
     async with httpx.AsyncClient() as client:
         p = adsb._Poller(client, MemorySink(), Heartbeat(None))
         await p.poll(MIL_URL)
-    assert 119 < p.not_before[MIL_URL] - adsb.time.monotonic() <= 120
+    assert 119 < p.not_before[adsb.ALL] - adsb.time.monotonic() <= 120
 
 
 async def test_429_without_header_waits_rate_limit_min(respx_mock, monkeypatch):
@@ -93,7 +93,7 @@ async def test_429_without_header_waits_rate_limit_min(respx_mock, monkeypatch):
     async with httpx.AsyncClient() as client:
         p = adsb._Poller(client, MemorySink(), Heartbeat(None))
         await p.poll(MIL_URL)
-    assert 59 < p.not_before[MIL_URL] - adsb.time.monotonic() <= 60
+    assert 59 < p.not_before[adsb.ALL] - adsb.time.monotonic() <= 60
 
 
 def test_split_unexpected_body_archived_whole():
@@ -113,3 +113,26 @@ async def test_no_heartbeat_when_body_unexpected(respx_mock):
     async with httpx.AsyncClient() as client:
         await adsb._Poller(client, sink, hb).poll(MIL_URL)
     assert len(sink.sent) == 1 and hb._active is False
+
+
+async def test_429_pauses_every_url(respx_mock, monkeypatch):
+    # the rate limit is per client IP: after a 429 on one URL, polling the others only extends the ban
+    monkeypatch.setattr(adsb, "RATE_LIMIT_MIN", 60)
+    respx_mock.get(MIL_URL).respond(429)
+    point = respx_mock.get(url__startswith="https://api.adsb.lol/v2/point/").respond(200, json={"now": 1, "ac": []})
+    async with httpx.AsyncClient() as client:
+        p = adsb._Poller(client, MemorySink(), Heartbeat(None))
+        await p.poll(MIL_URL)
+        await p.poll("https://api.adsb.lol/v2/point/1/2/250")
+    assert point.call_count == 0
+
+
+async def test_repeated_429_doubles_pause(respx_mock, monkeypatch):
+    monkeypatch.setattr(adsb, "RATE_LIMIT_MIN", 60)
+    respx_mock.get(MIL_URL).respond(429)
+    async with httpx.AsyncClient() as client:
+        p = adsb._Poller(client, MemorySink(), Heartbeat(None))
+        await p.poll(MIL_URL)
+        p.not_before.clear()  # pretend the first pause has elapsed
+        await p.poll(MIL_URL)
+    assert 119 < max(p.not_before.values()) - adsb.time.monotonic() <= 120
