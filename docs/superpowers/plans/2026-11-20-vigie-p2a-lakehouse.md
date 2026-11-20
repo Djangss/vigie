@@ -21,7 +21,7 @@
 - Anti-goal: no tracking of private individuals. Aircraft with the PIA or LADD flag never reach staged. `ownOp` is never staged.
 - Lake dependencies stay out of the ingest image: the 256m ingestors must not carry dagster/dbt.
 - Admin UIs bind to `127.0.0.1` only and are reached by `ssh -L` over Tailscale. No public ports.
-- Secrets only through `deploy/.env` (never committed, never logged). New keys: `S3_LAKE_BUCKET=vigie--lake`, `CATALOG_URI=http://catalog:8181/catalog`, `KUMA_PUSH_LAKE`, `POSTGRES_PASSWORD`.
+- Secrets only through `deploy/.env` (never committed, never logged). New keys: `S3_LAKE_BUCKET=vigie--lake`, `S3_LAKE_ENDPOINT=https://nbg1.your-objectstorage.com` (the lake bucket is in nbg1, raw is in fsn1; same keys, both in the eu-central zone), `CATALOG_URI=http://catalog:8181/catalog`, `KUMA_PUSH_LAKE`, `POSTGRES_PASSWORD`.
 - Times are UTC everywhere.
 
 ## Invariants (read once, used by Tasks 2–5)
@@ -43,7 +43,7 @@
 
 ### Task 1: Catalog spike, stack and ADR 0002 (go/no-go)
 
-Every later task depends on DuckDB 2.0 ↔ Lakekeeper ↔ `fsn1.your-objectstorage.com`. Prove that chain against the real endpoint before writing any lake code.
+Every later task depends on DuckDB 2.0 ↔ Lakekeeper ↔ Hetzner Object Storage (raw in `fsn1`, lake in `nbg1`). Prove that chain against the real endpoint before writing any lake code.
 
 **Files:**
 - Modify: `pyproject.toml` (new dependency group `lake`), `uv.lock`
@@ -53,8 +53,8 @@ Every later task depends on DuckDB 2.0 ↔ Lakekeeper ↔ `fsn1.your-objectstora
 - Test: `tests/lake/test_catalog.py` (marker `integration`, needs `VIGIE_IT=1` and the live stack)
 
 **Interfaces:**
-- Consumes: `Settings` (`src/vigie/config.py`); add fields `s3_lake_bucket: str | None`, `catalog_uri: str | None`, read from `S3_LAKE_BUCKET`, `CATALOG_URI`.
-- Produces: `connect(settings: Settings, memory_limit: str = "1GB") -> duckdb.DuckDBPyConnection`. It loads `httpfs` and `iceberg`, creates an S3 secret (endpoint, region, keys from `Settings`, so it covers both buckets), ATTACHes the catalog as `lake`, and sets `memory_limit` and `threads=2`. Namespaces `lake.staged` and `lake.modeled` exist after `ensure_namespaces(con) -> None`.
+- Consumes: `Settings` (`src/vigie/config.py`); add fields `s3_lake_bucket: str | None`, `s3_lake_endpoint: str | None`, `catalog_uri: str | None`, read from `S3_LAKE_BUCKET`, `S3_LAKE_ENDPOINT`, `CATALOG_URI`.
+- Produces: `connect(settings: Settings, memory_limit: str = "1GB") -> duckdb.DuckDBPyConnection`. It loads `httpfs` and `iceberg`, creates two S3 secrets with the same keys, scoped by bucket: `s3://{s3_bucket}` on `S3_ENDPOINT` and `s3://{s3_lake_bucket}` on `S3_LAKE_ENDPOINT` (test: reading one raw object and the spike table both work in one connection), ATTACHes the catalog as `lake`, and sets `memory_limit` and `threads=2`. Namespaces `lake.staged` and `lake.modeled` exist after `ensure_namespaces(con) -> None`.
 
 Human prerequisite: create bucket `vigie--lake` in the same Hetzner project (names are global, so check that it is free) and add its name to `deploy/.env`.
 
@@ -64,7 +64,7 @@ Human prerequisite: create bucket `vigie--lake` in the same Hetzner project (nam
   - `catalog`: Lakekeeper with an exact pinned tag, `migrate` then `serve`, 256m. No authn (internal network only). Not published.
 
   Add Dockerfile stage `lake` (`uv sync --frozen --no-dev --group lake`). The `vigie` stage stays unchanged.
-- [ ] **Step 3: Warehouse.** Create warehouse `vigie` through the Lakekeeper management API. Use an S3 storage profile on bucket `vigie--lake` with endpoint `https://fsn1.your-objectstorage.com`, region `eu-central`, and **STS / vended credentials off** (Hetzner has no STS). Script it as `ops/lake_bootstrap.sh`; it must be idempotent, so a second run is a no-op.
+- [ ] **Step 3: Warehouse.** Create warehouse `vigie` through the Lakekeeper management API. Use an S3 storage profile on bucket `vigie--lake` with endpoint `https://nbg1.your-objectstorage.com`, region `eu-central`, and **STS / vended credentials off** (Hetzner has no STS). Script it as `ops/lake_bootstrap.sh`; it must be idempotent, so a second run is a no-op.
 - [ ] **Step 4: Failing test** `test_roundtrip`: `connect(settings)`, `ensure_namespaces`, `CREATE TABLE lake.staged._spike (id INT, ts TIMESTAMPTZ)`, `INSERT` 3 rows, `SELECT count(*)` returns 3, `DROP TABLE`. Run `VIGIE_IT=1 uv run pytest tests/lake/test_catalog.py -m integration -v` on the node (in the `lake` image). Expected: FAIL (no `connect`).
 - [ ] **Step 5: Implement `connect` and `ensure_namespaces`.** Check the ATTACH syntax against the DuckDB 2.0 iceberg docs: `URI`, not the 1.4 `ENDPOINT`; no-auth authorization type.
 - [ ] **Step 6: Run** → PASS against the real bucket.
