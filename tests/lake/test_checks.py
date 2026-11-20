@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -28,8 +29,16 @@ def fill(con, minutes, table="a", hour=H):
         con.execute(f"INSERT INTO staged.{table} VALUES (?, ?, 0, ?)", [hour + timedelta(minutes=m, seconds=5), hour, m])
 
 
-def gaps(con, tables="staged.a", hour=H):
-    return minute_gaps(con, tables, hour, topic="raw.ais", schema="staged")
+NOW = H + timedelta(hours=8)  # H is final: H + 1h <= NOW - 6h
+
+
+def gaps(con, tables="staged.a", hour=H, now=NOW):
+    return minute_gaps(con, tables, hour, topic="raw.ais", schema="staged", now=now)
+
+
+def persisted(con):
+    return con.execute("SELECT count(*) FROM staged.source_gap").fetchone()[0] if con.execute(
+        "SELECT 1 FROM information_schema.tables WHERE table_name = 'source_gap'").fetchone() else 0
 
 
 def test_minute_gaps_finds_drill_shape(con):
@@ -38,6 +47,21 @@ def test_minute_gaps_finds_drill_shape(con):
     assert con.execute("SELECT topic, gap_start, gap_end FROM staged.source_gap").fetchall() == [("raw.ais", H + timedelta(minutes=12), H + timedelta(minutes=20))]
     gaps(con)  # idempotent on (topic, gap_start)
     assert con.execute("SELECT count(*) FROM staged.source_gap").fetchone()[0] == 1
+
+
+def test_minute_gaps_young_hour_reported_not_persisted(con):
+    fill(con, [*range(12), *range(21, 60)])
+    g = gaps(con, now=H + timedelta(hours=6, minutes=59))  # H + 1h > now - 6h
+    assert g == [(H + timedelta(minutes=12), H + timedelta(minutes=20))]
+    assert persisted(con) == 0
+
+
+def test_minute_gaps_final_hour_persisted_once(con):
+    fill(con, [*range(12), *range(21, 60)])
+    gaps(con, now=H + timedelta(hours=7))  # boundary: exactly final
+    assert persisted(con) == 1
+    gaps(con)
+    assert persisted(con) == 1
 
 
 def test_minute_gaps_ignores_short_hole(con):
@@ -65,6 +89,10 @@ def test_volume_ok_thresholds(con, today, days, ok):
         log(con, "raw.adsb", H - timedelta(days=d), 50_000)
     log(con, "raw.adsb", H, today)
     assert volume_ok(con, "raw.adsb", H, schema="staged") is ok
+
+
+def test_volume_ok_without_stage_log_row(con):
+    assert volume_ok(con, "raw.adsb", H, schema="staged") is True
 
 
 def test_reconciles_detects_missing_rows(con):
@@ -107,3 +135,26 @@ def test_schema_drift_new_key_and_type(con, tmp_path):
 
 def test_schema_drift_empty_hour(con, tmp_path):
     assert ais_schema_drift(con, H, {}, str(tmp_path)) == {}
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(not os.environ.get("VIGIE_IT"), reason="VIGIE_IT not set")
+def test_source_gap_live_iceberg():
+    """Run on the node in the lake container (see tests/lake/test_catalog.py header): -k source_gap_live."""
+    from vigie.config import Settings
+    from vigie.lake.catalog import connect
+
+    con = connect(Settings.from_env())
+    con.execute("CREATE SCHEMA IF NOT EXISTS lake.checks_it")
+    try:
+        con.execute("DROP TABLE IF EXISTS lake.checks_it.source_gap")
+        # empty hour: one gap HH:00-HH:59; the second call must not add a row
+        con.execute("CREATE TABLE lake.checks_it.t (ingested_at TIMESTAMPTZ)")
+        r1 = minute_gaps(con, "lake.checks_it.t", H, topic="raw.ais", schema="lake.checks_it", now=NOW)
+        r2 = minute_gaps(con, "lake.checks_it.t", H, topic="raw.ais", schema="lake.checks_it", now=NOW)
+        assert r1 == r2 == [(H, H + timedelta(minutes=59))]
+        assert con.execute("SELECT count(*) FROM lake.checks_it.source_gap").fetchone()[0] == 1
+    finally:
+        for t in ("source_gap", "t"):
+            con.execute(f"DROP TABLE IF EXISTS lake.checks_it.{t}")
+        con.execute("DROP SCHEMA IF EXISTS lake.checks_it")

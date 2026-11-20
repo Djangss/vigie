@@ -36,6 +36,7 @@ def tick(monkeypatch):
     monkeypatch.setattr(d, "maintain", lambda *a, **k: {})
     for name in ("reconciles", "no_duplicate_offsets", "volume_ok"):
         monkeypatch.setattr(d, name, lambda *a, **k: True)
+    monkeypatch.setattr(d, "has_stage_log", lambda *a, **k: True)
     monkeypatch.setattr(d, "minute_gaps", lambda *a, **k: [])
     monkeypatch.setattr(d, "ais_schema_drift", lambda *a, **k: {})
     monkeypatch.setattr(d, "load_ais_baseline", lambda: {})

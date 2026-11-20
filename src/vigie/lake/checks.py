@@ -2,7 +2,7 @@
 
 import json
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import duckdb
@@ -24,10 +24,11 @@ def topic_tables(topic: str, schema: str = "lake.staged") -> list[str]:
 
 def minute_gaps(
     con: duckdb.DuckDBPyConnection, table: str | list[str] | tuple[str, ...], hour: datetime, min_gap_min: int = 5,
-    topic: str | None = None, schema: str = "lake.staged",
+    topic: str | None = None, schema: str = "lake.staged", now: datetime | None = None,
 ) -> list[tuple[datetime, datetime]]:
     """Runs of >= min_gap_min consecutive empty minutes (by ingested_at); end is the last empty minute, inclusive.
-    With `topic`, each gap is recorded in {schema}.source_gap, once per (topic, gap_start)."""
+    With `topic`, each gap is recorded in {schema}.source_gap, once per (topic, gap_start), but only for a final hour
+    (outside the 6 h trailing re-stage window): a late object may still fill a younger gap and rows are never updated."""
     tables = [table] if isinstance(table, str) else list(table)
     src = " UNION ALL ".join(f"SELECT ingested_at FROM {t}" for t in tables)
     h = _ts(hour)
@@ -41,7 +42,7 @@ def minute_gaps(
             if m - start >= min_gap_min:
                 gaps.append((hour + timedelta(minutes=start), hour + timedelta(minutes=m - 1)))
             start = None
-    if topic:
+    if topic and hour + timedelta(hours=1) <= (now or datetime.now(UTC)) - timedelta(hours=6):
         con.execute(f"CREATE TABLE IF NOT EXISTS {schema}.source_gap ({GAP_COLS})")
         for s, e in gaps:
             con.execute(
@@ -50,13 +51,17 @@ def minute_gaps(
     return gaps
 
 
+def has_stage_log(con: duckdb.DuckDBPyConnection, topic: str, hour: datetime, schema: str = "lake.staged") -> bool:
+    return con.execute(f"SELECT 1 FROM {schema}.stage_log WHERE topic = ? AND ingest_hour = ? LIMIT 1", [topic, hour]).fetchone() is not None
+
+
 def volume_ok(con: duckdb.DuckDBPyConnection, topic: str, hour: datetime, schema: str = "lake.staged") -> bool:
     """raw_unique >= 50% of the median of the same hour-of-day over the previous 7 days; passes with < 3 prior days."""
     q = (f"SELECT raw_unique FROM {schema}.stage_log WHERE topic = ? AND ingest_hour = ? "
          "ORDER BY run_at DESC LIMIT 1")
     cur = con.execute(q, [topic, hour]).fetchone()
-    if cur is None:
-        return False
+    if cur is None:  # nothing to compare; reconciles (blocking) already fails a missing row
+        return True
     prior = [r[0] for d in range(1, 8) if (r := con.execute(q, [topic, hour - timedelta(days=d)]).fetchone())]
     if len(prior) < 3:
         return True

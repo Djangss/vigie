@@ -31,7 +31,7 @@ from dagster import (
 from vigie.config import Settings
 from vigie.lake.catalog import connect, ensure_namespaces
 from vigie.lake.checks import (
-    ais_schema_drift, load_ais_baseline, minute_gaps, no_duplicate_offsets, reconciles, topic_tables, volume_ok,
+    ais_schema_drift, has_stage_log, load_ais_baseline, minute_gaps, no_duplicate_offsets, reconciles, topic_tables, volume_ok,
 )
 from vigie.lake.maintenance import maintain
 from vigie.lake.stage import ensure_tables, stage_hour, trailing_hours
@@ -83,7 +83,7 @@ def _checks(a, topic: str):
     out = [
         check("reconciles", True)(lambda con, h: (reconciles(con, topic, h), {})),
         check("no_duplicate_offsets", True)(lambda con, h: (all(no_duplicate_offsets(con, t, h) for t in tables), {})),
-        check("volume_ok")(lambda con, h: (volume_ok(con, topic, h), {})),
+        check("volume_ok")(lambda con, h: (volume_ok(con, topic, h), {} if has_stage_log(con, topic, h) else {"note": "no stage_log row"})),
     ]
     if topic != "raw.gdelt":  # GDELT publishes every 15 min: minute gaps are meaningless
         out.append(check("minute_gaps")(lambda con, h: (
