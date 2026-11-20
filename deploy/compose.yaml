@@ -2,7 +2,7 @@
 # should live on the /data volume so these named volumes land on the 150 GB disk.
 x-vigie: &vigie
   image: vigie:latest
-  build: {context: .., dockerfile: deploy/Dockerfile}
+  build: {context: .., dockerfile: deploy/Dockerfile, target: vigie}
   env_file: .env
   environment:
     KAFKA_BOOTSTRAP: redpanda:9092
@@ -52,6 +52,65 @@ services:
   ingest-gdelt: {<<: *vigie, command: ["ingest-gdelt"], volumes: [state:/state]}
   archive: {<<: *vigie, command: ["archive"]}
 
+  # Lakehouse (P2a). Internal network only: nothing published, no catalog authn.
+  catalog-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: vigie
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: lakekeeper
+    configs: [{source: catalog-db-init, target: /docker-entrypoint-initdb.d/dagster.sql}]
+    volumes: [catalog-db:/var/lib/postgresql/data]
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 20m, max-file: "3"}}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vigie -d lakekeeper"]
+      interval: 5s
+      retries: 30
+
+  # distroless image (no shell): migrate runs as its own one-shot before serve
+  catalog-migrate: &catalog
+    image: quay.io/lakekeeper/catalog:v0.15.1
+    command: ["migrate"]
+    environment:
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://vigie:${POSTGRES_PASSWORD}@catalog-db:5432/lakekeeper
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://vigie:${POSTGRES_PASSWORD}@catalog-db:5432/lakekeeper
+      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?set in .env}
+      LAKEKEEPER__BASE_URI: http://catalog:8181
+      LAKEKEEPER__AUTHZ_BACKEND: allowall
+    mem_limit: 256m
+    restart: "no"
+    logging: {driver: json-file, options: {max-size: 20m, max-file: "3"}}
+    depends_on: {catalog-db: {condition: service_healthy}}
+
+  catalog:
+    <<: *catalog
+    command: ["serve"]
+    restart: unless-stopped
+    depends_on:
+      catalog-db: {condition: service_healthy}
+      catalog-migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 10s
+      retries: 30
+
+  # one-off runs: docker compose run --rm --no-deps lake ...
+  lake:
+    image: vigie-lake:latest
+    build: {context: .., dockerfile: deploy/Dockerfile, target: lake}
+    env_file: .env
+    entrypoint: ["/app/.venv/bin/python"]
+    mem_limit: 2g
+    profiles: [tools]
+    logging: {driver: json-file, options: {max-size: 20m, max-file: "3"}}
+
+configs:
+  catalog-db-init:
+    content: "CREATE DATABASE dagster OWNER vigie;"
+
 volumes:
   redpanda-data:
   state:
+  catalog-db:

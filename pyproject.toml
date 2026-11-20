@@ -13,6 +13,14 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.25", "respx>=0.22"]
+lake = [
+  "duckdb>=2.0.1",
+  "dagster==1.13.31",
+  "dagster-postgres",
+  "dagster-dbt==0.29.31",
+  "dbt-core>=1.12,<1.13",
+  "dbt-duckdb>=1.11.1",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -21,5 +29,5 @@ build-backend = "hatchling.build"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-markers = ["integration: needs local redpanda (VIGIE_IT=1)"]
+markers = ["integration: needs the live stack (VIGIE_IT=1)"]
 addopts = "-m 'not integration'"
