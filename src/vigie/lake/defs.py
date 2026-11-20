@@ -5,6 +5,9 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 from dagster import (
+    AssetCheckExecutionContext,
+    AssetCheckResult,
+    AssetCheckSeverity,
     AssetExecutionContext,
     Config,
     DagsterRunStatus,
@@ -18,6 +21,7 @@ from dagster import (
     ScheduleDefinition,
     ScheduleEvaluationContext,
     asset,
+    asset_check,
     define_asset_job,
     in_process_executor,
     run_status_sensor,
@@ -26,6 +30,9 @@ from dagster import (
 
 from vigie.config import Settings
 from vigie.lake.catalog import connect, ensure_namespaces
+from vigie.lake.checks import (
+    ais_schema_drift, load_ais_baseline, minute_gaps, no_duplicate_offsets, reconciles, topic_tables, volume_ok,
+)
 from vigie.lake.maintenance import maintain
 from vigie.lake.stage import ensure_tables, stage_hour, trailing_hours
 
@@ -50,6 +57,44 @@ def _staged(topic: str):
 
 
 staged_ais, staged_adsb, staged_gdelt = (_staged(t) for t in ("raw.ais", "raw.adsb", "raw.gdelt"))
+
+
+
+def _checks(a, topic: str):
+    """Asset checks for one staged asset and its partition. reconciles and no_duplicate_offsets are ERROR and blocking
+    (a failed run withholds the Kuma heartbeat); the rest are WARN, UI only."""
+    tables = topic_tables(topic)
+
+    def check(name: str, blocking: bool = False):
+        def deco(fn):
+            @asset_check(asset=a, name=name, blocking=blocking)
+            def _c(context: AssetCheckExecutionContext) -> AssetCheckResult:
+                hour = datetime.strptime(context.partition_key, "%Y-%m-%d-%H:%M").replace(tzinfo=UTC)
+                con = connect(Settings.from_env())
+                try:
+                    ok, meta = fn(con, hour)
+                finally:
+                    con.close()
+                return AssetCheckResult(passed=ok, metadata=meta,
+                                        severity=AssetCheckSeverity.ERROR if blocking else AssetCheckSeverity.WARN)
+            return _c
+        return deco
+
+    out = [
+        check("reconciles", True)(lambda con, h: (reconciles(con, topic, h), {})),
+        check("no_duplicate_offsets", True)(lambda con, h: (all(no_duplicate_offsets(con, t, h) for t in tables), {})),
+        check("volume_ok")(lambda con, h: (volume_ok(con, topic, h), {})),
+    ]
+    if topic != "raw.gdelt":  # GDELT publishes every 15 min: minute gaps are meaningless
+        out.append(check("minute_gaps")(lambda con, h: (
+            not (g := minute_gaps(con, tables, h, topic=topic)), {"gaps": [f"{s:%H:%M}-{e:%H:%M}" for s, e in g]})))
+    if topic == "raw.ais":
+        out.append(check("ais_schema_drift")(lambda con, h: (
+            not (d := ais_schema_drift(con, h, load_ais_baseline(), f"s3://{Settings.from_env().s3_bucket}")), {"drift": d})))
+    return out
+
+
+checks = [c for a, t in ((staged_ais, "raw.ais"), (staged_adsb, "raw.adsb"), (staged_gdelt, "raw.gdelt")) for c in _checks(a, t)]
 
 # in-process: one DuckDB at a time in the 2g daemon container, and no concurrent Iceberg commits within a run
 stage_job = define_asset_job("stage_job", selection=[staged_ais, staged_adsb, staged_gdelt],
@@ -98,6 +143,7 @@ def lake_heartbeat(context) -> None:
 
 defs = Definitions(
     assets=[staged_ais, staged_adsb, staged_gdelt, lake_maintenance],
+    asset_checks=checks,
     jobs=[stage_job, maintenance_job],
     schedules=[stage_schedule, maintenance_schedule],
     sensors=[lake_heartbeat],

@@ -34,6 +34,11 @@ def tick(monkeypatch):
     for name in ("connect", "ensure_namespaces", "ensure_tables"):
         monkeypatch.setattr(d, name, lambda *a, **k: Con())
     monkeypatch.setattr(d, "maintain", lambda *a, **k: {})
+    for name in ("reconciles", "no_duplicate_offsets", "volume_ok"):
+        monkeypatch.setattr(d, name, lambda *a, **k: True)
+    monkeypatch.setattr(d, "minute_gaps", lambda *a, **k: [])
+    monkeypatch.setattr(d, "ais_schema_drift", lambda *a, **k: {})
+    monkeypatch.setattr(d, "load_ais_baseline", lambda: {})
     repo = defs.get_repository_def()
     inst = DagsterInstance.ephemeral()
     state = {"cursor": lake_heartbeat.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo)).cursor}
@@ -84,3 +89,20 @@ def test_heartbeat_unset_url(tick, kuma, monkeypatch):
     monkeypatch.delenv("KUMA_PUSH_LAKE")
     tick("stage_job")
     assert kuma.call_count == 0
+
+
+def test_error_check_blocks_heartbeat(tick, kuma, monkeypatch):
+    import vigie.lake.defs as d
+
+    monkeypatch.setattr(d, "reconciles", lambda *a, **k: False)
+    tick("stage_job")
+    assert kuma.call_count == 0
+
+
+def test_warn_check_does_not_block_heartbeat(tick, kuma, monkeypatch):
+    import vigie.lake.defs as d
+
+    monkeypatch.setattr(d, "volume_ok", lambda *a, **k: False)
+    monkeypatch.setattr(d, "minute_gaps", lambda *a, **k: [(datetime(2026, 11, 20, 12, 12, tzinfo=UTC), datetime(2026, 11, 20, 12, 20, tzinfo=UTC))])
+    tick("stage_job")
+    assert kuma.call_count == 1
