@@ -22,22 +22,32 @@ def _bare(path: str) -> str:
 
 
 def sweep(fs: FileSystem, location: str, referenced: set[str], now: datetime,
-          min_age: timedelta = MIN_ORPHAN_AGE, dry_run: bool = False) -> dict[str, int]:
-    """Delete files under `location` that no live metadata references and that are older than `min_age`."""
+          min_age: timedelta = MIN_ORPHAN_AGE, dry_run: bool = False, data_files: set[str] | None = None) -> dict[str, int]:
+    """Delete files under `location` that no live metadata references and that are older than `min_age`.
+
+    `data_files` (the referenced data/delete files) is given when the table has a current snapshot:
+    it must be non-empty and fully present in the listing, else the referenced set is incomplete."""
     if not referenced:
         raise ValueError(f"empty referenced set for {location}: refusing to sweep")
     refs = {_bare(p) for p in referenced}
     files = [f for f in fs.get_file_info(FileSelector(_bare(location), recursive=True)) if f.type == FileType.File]
-    if not refs & {f.path for f in files}:  # paths not comparable (scheme/prefix mismatch): everything would look orphaned
+    listed = {f.path for f in files}
+    if not refs & listed:  # paths not comparable (scheme/prefix mismatch): everything would look orphaned
         raise ValueError(f"no referenced file found under {location}: refusing to sweep")
+    if data_files is not None:
+        if not data_files:
+            raise ValueError(f"table at {location} has a snapshot but no referenced data file: refusing to sweep")
+        missing = {_bare(p) for p in data_files} - listed
+        if missing:
+            raise ValueError(f"{len(missing)} referenced data files not listed under {location}: refusing to sweep")
     doomed = [f for f in files if f.path not in refs and f.mtime < now - min_age]
     for f in doomed if not dry_run else ():
         fs.delete_file(f.path)
     return {"kept": len(files) - len(doomed), "deleted": len(doomed), "deleted_bytes": sum(f.size for f in doomed)}
 
 
-def referenced_files(tbl: Table) -> set[str]:
-    """Every file any retained snapshot or metadata version still points to."""
+def referenced_files(tbl: Table) -> tuple[set[str], set[str]]:
+    """(every file any retained snapshot or metadata version still points to, the data/delete files among them)."""
     md = tbl.metadata
     refs = {tbl.metadata_location, *(e.metadata_file for e in md.metadata_log)}
     refs |= {s.statistics_path for s in md.statistics} | {s.statistics_path for s in md.partition_statistics}
@@ -45,10 +55,11 @@ def referenced_files(tbl: Table) -> set[str]:
     for snap in md.snapshots:
         refs.add(snap.manifest_list)
         manifests |= {m.manifest_path: m for m in snap.manifests(tbl.io)}
+    data = set()
     for path, m in manifests.items():
         refs.add(path)
-        refs |= {e.data_file.file_path for e in m.fetch_manifest_entry(tbl.io, discard_deleted=False)}
-    return refs
+        data |= {e.data_file.file_path for e in m.fetch_manifest_entry(tbl.io, discard_deleted=False)}
+    return refs | data, data
 
 
 def iceberg_catalog(s: Settings) -> Catalog:
@@ -86,7 +97,9 @@ def maintain(s: Settings, dry_run: bool = False, namespace: str = "staged") -> d
         if old and not dry_run:
             tbl.maintenance.expire_snapshots().older_than(now - KEEP_SNAPSHOTS).commit()
             tbl = cat.load_table(f"{namespace}.{t}")
+        refs, data = referenced_files(tbl)
+        has_snapshot = tbl.metadata.current_snapshot_id is not None
         out[t] = {"snapshots": len(tbl.metadata.snapshots), "expired": len(old),
-                  **sweep(fs, loc, referenced_files(tbl), now, dry_run=dry_run)}
+                  **sweep(fs, loc, refs, now, dry_run=dry_run, data_files=data if has_snapshot else None)}
         log.info("maintenance %s%s: %s", t, " (dry run)" if dry_run else "", out[t])
     return out

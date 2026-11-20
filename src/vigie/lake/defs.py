@@ -1,7 +1,7 @@
 """Dagster code location: hourly staging (trailing re-stage), daily maintenance, Kuma heartbeat on run success."""
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from dagster import (
@@ -13,6 +13,7 @@ from dagster import (
     Definitions,
     HourlyPartitionsDefinition,
     MaterializeResult,
+    RunsFilter,
     RunRequest,
     ScheduleDefinition,
     ScheduleEvaluationContext,
@@ -77,10 +78,17 @@ maintenance_schedule = ScheduleDefinition(job=maintenance_job, cron_schedule="30
                                           default_status=DefaultScheduleStatus.RUNNING)
 
 
-@run_status_sensor(run_status=DagsterRunStatus.SUCCESS, default_status=DefaultSensorStatus.RUNNING)
+@run_status_sensor(run_status=DagsterRunStatus.SUCCESS, monitored_jobs=[stage_job], default_status=DefaultSensorStatus.RUNNING)
 def lake_heartbeat(context) -> None:
+    """Push only while staging is healthy: one failed hour in the last 75 min keeps Kuma from going green."""
     url = Settings.from_env().kuma_push["lake"]
     if not url:
+        return
+    failed = context.instance.get_run_records(RunsFilter(
+        job_name=stage_job.name, statuses=[DagsterRunStatus.FAILURE],
+        updated_after=datetime.now(UTC) - timedelta(minutes=75)), limit=1)
+    if failed:
+        log.warning("lake heartbeat withheld: stage_job run %s failed recently", failed[0].dagster_run.run_id)
         return
     try:
         httpx.get(url, timeout=10).raise_for_status()

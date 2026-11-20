@@ -81,6 +81,7 @@ layer back into Iceberg without changing the catalog.
 | Job | Tool | Probe result |
 |---|---|---|
 | Compaction | DuckDB `CALL iceberg_rewrite_data_files('lake.staged.t', min_input_files => 2)` | 10 data files to 1, rows unchanged |
+| Compaction, partitioned | same call on `lake.staged.gdelt_event` (`hour(ingest_hour)`), 2026-11-20 | 6 files (one per hour) rewritten to 6, one per hour; rows per `ingest_hour` and total (32211) unchanged |
 | Snapshot expiry | pyiceberg 0.12 `tbl.maintenance.expire_snapshots().older_than(ts).commit()` | 11 snapshots to 1, rows unchanged |
 | Unreferenced files | own sweep (none exists) | expiry is metadata-only: 55 objects before, 56 after |
 

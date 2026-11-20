@@ -54,3 +54,25 @@ def test_sweep_refuses_when_metadata_paths_do_not_match(table):
     with pytest.raises(ValueError):
         sweep(LocalFileSystem(), f"file://{loc}", {"s3://elsewhere/x.metadata.json"}, NOW)
     assert (loc / "data" / "old.parquet").exists()
+
+
+def test_sweep_refuses_snapshot_without_data_refs(table):
+    loc, refs = table  # a table with a snapshot but only metadata.json referenced: data refs were lost
+    meta = {r for r in refs if r.endswith(".metadata.json")}
+    with pytest.raises(ValueError):
+        sweep(LocalFileSystem(), f"file://{loc}", meta, NOW, data_files=set())
+    assert (loc / "data" / "old.parquet").exists()
+
+
+def test_sweep_refuses_missing_data_file(table):
+    loc, refs = table
+    with pytest.raises(ValueError):
+        sweep(LocalFileSystem(), f"file://{loc}", refs | {f"file://{loc}/data/gone.parquet"}, NOW,
+              data_files={f"file://{loc}/data/ref.parquet", f"file://{loc}/data/gone.parquet"})
+    assert (loc / "data" / "old.parquet").exists()
+
+
+def test_sweep_with_data_files_ok(table):
+    loc, refs = table
+    got = sweep(LocalFileSystem(), f"file://{loc}", refs, NOW, data_files={f"file://{loc}/data/ref.parquet"})
+    assert got["deleted"] == 1
