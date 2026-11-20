@@ -12,7 +12,11 @@ def _q(v: str | None) -> str:
 def connect(settings: Settings, memory_limit: str = "1GB") -> duckdb.DuckDBPyConnection:
     """DuckDB with the Lakekeeper catalog attached as `lake` and S3 secrets for raw and lake buckets."""
     s = settings
+    missing = [n for n in ("s3_lake_bucket", "s3_lake_endpoint", "catalog_uri", "s3_endpoint") if not getattr(s, n)]
+    if missing:
+        raise ValueError(f"lake settings missing: {', '.join(missing)} (set S3_LAKE_BUCKET, S3_LAKE_ENDPOINT, CATALOG_URI, S3_ENDPOINT)")
     con = duckdb.connect()
+    con.execute("SET TimeZone = 'UTC'")  # ingest_hour truncation must be UTC
     con.execute(f"SET memory_limit = {_q(memory_limit)}; SET threads = 2")
     con.execute("LOAD httpfs; LOAD iceberg")
     # Raw (fsn1) and lake (nbg1) live on different endpoints: one secret per bucket, same keys
