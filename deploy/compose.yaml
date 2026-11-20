@@ -106,6 +106,29 @@ services:
     profiles: [tools]
     logging: {driver: json-file, options: {max-size: 20m, max-file: "3"}}
 
+  # Dagster: instance in catalog-db (db dagster), see dagster.yaml. UI only via ssh -L 3000:127.0.0.1:3000
+  lake-daemon: &dagster
+    image: vigie-lake:latest
+    env_file: .env
+    environment:
+      DAGSTER_HOME: /opt/dagster
+      REGIONS_PATH: /app/config/regions.yaml
+    entrypoint: ["/app/.venv/bin/dagster-daemon", "run", "-w", "/opt/dagster/workspace.yaml"]
+    volumes:
+      - ./dagster.yaml:/opt/dagster/dagster.yaml:ro
+      - ./workspace.yaml:/opt/dagster/workspace.yaml:ro
+      - dagster:/opt/dagster/storage
+    mem_limit: 2g  # runs are daemon subprocesses: this covers them
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 20m, max-file: "3"}}
+    depends_on: {catalog: {condition: service_healthy}}
+
+  lake-web:
+    <<: *dagster
+    entrypoint: ["/app/.venv/bin/dagster-webserver", "-h", "0.0.0.0", "-p", "3000", "-w", "/opt/dagster/workspace.yaml"]
+    ports: ["127.0.0.1:3000:3000"]
+    mem_limit: 512m
+
 configs:
   catalog-db-init:
     content: "CREATE DATABASE dagster OWNER vigie;"
@@ -114,3 +137,4 @@ volumes:
   redpanda-data:
   state:
   catalog-db:
+  dagster:

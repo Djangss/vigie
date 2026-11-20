@@ -17,9 +17,11 @@ lake = [
   "duckdb>=2.0.1",
   "dagster==1.13.31",
   "dagster-postgres",
+  "dagster-webserver==1.13.31",
   "dagster-dbt==0.29.31",
   "dbt-core>=1.12,<1.13",
   "dbt-duckdb>=1.11.1",
+  "pyiceberg==0.12.0",
 ]
 
 [build-system]

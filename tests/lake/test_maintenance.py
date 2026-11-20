@@ -1,0 +1,56 @@
+import os
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from pyarrow.fs import LocalFileSystem
+
+pytest.importorskip("pyiceberg")  # lake group only
+
+from vigie.lake.maintenance import sweep
+
+NOW = datetime(2026, 11, 20, 12, tzinfo=UTC)
+
+
+def touch(path, age):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * 10)
+    t = (NOW - age).timestamp()
+    os.utime(path, (t, t))
+
+
+@pytest.fixture
+def table(tmp_path):
+    loc = tmp_path / "bucket" / "uuid"
+    touch(loc / "metadata" / "00001.metadata.json", timedelta(days=10))
+    touch(loc / "data" / "ref.parquet", timedelta(days=10))
+    touch(loc / "data" / "old.parquet", timedelta(days=4))
+    touch(loc / "data" / "new.parquet", timedelta(days=1))
+    refs = {f"file://{loc}/metadata/00001.metadata.json", f"file://{loc}/data/ref.parquet"}
+    return loc, refs
+
+
+def test_sweep_deletes_old_unreferenced_only(table):
+    loc, refs = table
+    got = sweep(LocalFileSystem(), f"file://{loc}", refs, NOW)
+    assert got == {"kept": 3, "deleted": 1, "deleted_bytes": 10}
+    assert sorted(p.name for p in loc.rglob("*.*")) == ["00001.metadata.json", "new.parquet", "ref.parquet"]
+
+
+def test_sweep_dry_run_deletes_nothing(table):
+    loc, refs = table
+    assert sweep(LocalFileSystem(), f"file://{loc}", refs, NOW, dry_run=True)["deleted"] == 1
+    assert (loc / "data" / "old.parquet").exists()
+
+
+def test_sweep_refuses_empty_referenced_set(table):
+    loc, _ = table
+    with pytest.raises(ValueError):
+        sweep(LocalFileSystem(), f"file://{loc}", set(), NOW)
+    assert (loc / "data" / "old.parquet").exists()
+
+
+def test_sweep_refuses_when_metadata_paths_do_not_match(table):
+    loc, _ = table  # a scheme or prefix mismatch would make every file look orphaned
+    with pytest.raises(ValueError):
+        sweep(LocalFileSystem(), f"file://{loc}", {"s3://elsewhere/x.metadata.json"}, NOW)
+    assert (loc / "data" / "old.parquet").exists()
