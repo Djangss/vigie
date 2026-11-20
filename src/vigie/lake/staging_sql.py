@@ -60,8 +60,12 @@ def _cols(table: str) -> str:
         a, b = "Message.StaticDataReport.ReportA", "Message.StaticDataReport.ReportB"
         s = "Message.ShipStaticData"
 
+        # StaticDataReport carries both parts, zero-filled: take a part's fields only when it is the part sent and Valid
+        pa = f"({_j('Message.StaticDataReport.PartNumber')} = 'false' AND {_j(f'{a}.Valid')} = 'true')"
+        pb = f"({_j('Message.StaticDataReport.PartNumber')} = 'true' AND {_j(f'{b}.Valid')} = 'true')"
+
         def f(field, cast=None, rep=None):
-            e = f"coalesce({_j(f'{s}.{field}')}, {_j(f'{b}.{rep or field}')})"
+            e = f"coalesce({_j(f'{s}.{field}')}, CASE WHEN {pb} THEN {_j(f'{b}.{rep or field}')} END)"
             return f"TRY_CAST({e} AS {cast})" if cast else e
 
         def dim(k):
@@ -69,7 +73,7 @@ def _cols(table: str) -> str:
 
         return f"""{_j("MetaData.MMSI", "BIGINT")} AS mmsi, {_j("MessageType")} AS msg_type,
   NULLIF({f("ImoNumber", "BIGINT")}, 0) AS imo,
-  {_clean(f"coalesce({_j(f'{s}.Name')}, {_j(f'{a}.Name')})")} AS name,
+  {_clean(f"coalesce({_j(f'{s}.Name')}, CASE WHEN {pa} THEN {_j(f'{a}.Name')} END)")} AS name,
   {_clean(f("CallSign"))} AS call_sign,
   {f("Type", "INT", "ShipType")} AS ship_type,
   {_clean(_j(f"{s}.Destination"))} AS destination,
@@ -112,6 +116,11 @@ def _cols(table: str) -> str:
     raise KeyError(table)
 
 
+def _private() -> str:  # missing dbFlags = 0; a present value that is not an int fails closed
+    f = _j("ac.dbFlags")
+    return f"({f} IS NOT NULL AND (TRY_CAST({f} AS INT) IS NULL OR TRY_CAST({f} AS INT) & {PRIVACY_MASK} != 0))"
+
+
 # rows the staged table takes; its complement within the topic is "excluded"
 def _taken(table: str) -> str:
     if table == "ais_position":
@@ -119,7 +128,7 @@ def _taken(table: str) -> str:
     if table == "ais_static":
         return f"{_j('MessageType')} IN ({_in(STATIC_TYPES)})"
     if table == "adsb_state":
-        return f"{_j('ac.hex')} IS NOT NULL AND coalesce({_j('ac.dbFlags', 'INT')}, 0) & {PRIVACY_MASK} = 0"
+        return f"{_j('ac.hex')} IS NOT NULL AND NOT ({_private()})"
     return "json_array_length(json_extract(value, '$.payload.row')) = 61"
 
 
@@ -143,7 +152,7 @@ SELECT {privacy}::BIGINT AS excluded_privacy, count(*) FILTER (WHERE NOT coalesc
 def _privacy_hit(table: str) -> str:
     if TABLES[table] != "raw.adsb":
         return "false"
-    return f"{_j('ac.hex')} IS NOT NULL AND coalesce({_j('ac.dbFlags', 'INT')}, 0) & {PRIVACY_MASK} != 0"
+    return f"{_j('ac.hex')} IS NOT NULL AND {_private()}"
 
 
 def raw_unique_sql(raw_glob: str) -> str:

@@ -74,6 +74,28 @@ def test_ais_static_trims_and_nulls_imo(tmp_path):
     assert (r["name"], r["call_sign"], r["imo"], r["ship_type"], r["dim_d"]) == ("ANNA", "AB12", None, 70, 4)
 
 
+def static_report(mmsi, part_b):
+    return {"MessageType": "StaticDataReport", "MetaData": {"MMSI": mmsi, "time_utc": "2026-11-20 21:11:36.5 +0000 UTC"},
+            "Message": {"StaticDataReport": {
+                "PartNumber": part_b, "UserID": mmsi, "Valid": True,
+                "ReportA": {"Name": "BOAT@@ " if not part_b else "", "Valid": not part_b},
+                "ReportB": {"CallSign": "CS1@@" if part_b else "", "ShipType": 37 if part_b else 0, "Valid": part_b,
+                            "Dimension": {"A": 5 if part_b else 0, "B": 0, "C": 0, "D": 0}}}}}
+
+
+def test_ais_static_report_parts(tmp_path):
+    g = raw(tmp_path, "raw.ais", [static_report(1, False), static_report(2, True)])
+    a, b = sorted(staged("ais_static", g), key=lambda r: r["mmsi"])
+    assert (a["name"], a["call_sign"], a["ship_type"], a["dim_a"]) == ("BOAT", None, None, None)
+    assert (b["name"], b["call_sign"], b["ship_type"], b["dim_a"]) == (None, "CS1", 37, 5)
+
+
+def test_adsb_nonnumeric_dbflags_fails_closed(tmp_path):
+    g = raw(tmp_path, "raw.adsb", [ac("a", "x"), ac("b", 0)])
+    assert [r["hex"] for r in staged("adsb_state", g)] == ["b"]
+    assert run(excluded_sql("adsb_state", g)) == [{"excluded_privacy": 1, "skipped_type": 0}]
+
+
 def test_ais_unknown_type_skipped(tmp_path):
     g = raw(tmp_path, "raw.ais", [{"MessageType": "AidsToNavigationReport", "MetaData": {}, "Message": {}}])
     assert staged("ais_position", g) == [] and staged("ais_static", g) == []
@@ -122,8 +144,9 @@ def test_raw_unique_counts_distinct_offsets(tmp_path):
 @pytest.mark.parametrize("topic,payloads", [
     ("raw.ais", [pos(1), pos(2, "StandardClassBPositionReport"),
                  {"MessageType": "ShipStaticData", "MetaData": {"MMSI": 3}, "Message": {"ShipStaticData": {}}},
-                 {"MessageType": "AidsToNavigationReport", "MetaData": {}, "Message": {}}]),
-    ("raw.adsb", [ac("a", 8), ac("b", 1), ac("c"), {"url": "u", "now": None, "ac": None, "body": {}}]),
+                 {"MessageType": "AidsToNavigationReport", "MetaData": {}, "Message": {}},
+                 static_report(4, False), static_report(5, True)]),
+    ("raw.adsb", [ac("a", 8), ac("b", 1), ac("c"), ac("z", "x"), {"url": "u", "now": None, "ac": None, "body": {}}]),
 ])
 def test_balance(tmp_path, topic, payloads):
     g = raw(tmp_path, topic, payloads, dup_first=True)
