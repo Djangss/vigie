@@ -13,6 +13,22 @@ from vigie.ingest.adsb import MIL_URL, adsb_urls, run_adsb, split_aircraft
 
 
 @pytest.fixture(autouse=True)
+def _no_gap(monkeypatch):
+    monkeypatch.setattr(adsb, "MIN_GAP_S", 0.0)
+
+
+async def test_requests_spaced_across_urls(respx_mock, monkeypatch):
+    # one per-IP limit shared by the mil and points loops: concurrent polls must still be spaced
+    monkeypatch.setattr(adsb, "MIN_GAP_S", 0.2)
+    respx_mock.get(url__startswith="https://opendata.adsb.fi/").respond(200, json={"now": 1, "ac": []})
+    async with httpx.AsyncClient() as client:
+        p = adsb._Poller(client, MemorySink(), Heartbeat(None))
+        t0 = adsb.time.monotonic()
+        await asyncio.gather(*(p.poll(f"{adsb.ADSB_BASE}/v2/mil?{i}") for i in range(3)))
+    assert adsb.time.monotonic() - t0 >= 0.4
+
+
+@pytest.fixture(autouse=True)
 def fast(monkeypatch):
     monkeypatch.setattr(adsb, "BACKOFF_MIN", 0.01)
     monkeypatch.setattr(adsb, "POINT_GAP_S", 0.0)
@@ -32,7 +48,7 @@ async def run_briefly(regions, seconds=0.15):
 
 def test_urls():
     urls = adsb_urls(load_regions(Path("config/regions.yaml")))
-    assert urls[0] == "https://api.adsb.lol/v2/point/55.0/15.0/250"
+    assert urls[0] == "https://opendata.adsb.fi/api/v3/lat/55.0/lon/15.0/dist/250"
     assert len(urls) == 12
 
 
@@ -72,7 +88,7 @@ async def test_timeout_and_bad_json_survive(respx_mock):
 async def test_region_points_polled(respx_mock):
     regions = load_regions(Path("config/regions.yaml"))
     respx_mock.get(MIL_URL).respond(200, json={"now": 1, "ac": []})
-    route = respx_mock.get(url__startswith="https://api.adsb.lol/v2/point/").respond(200, json={"now": 1, "ac": [{"hex": "p"}]})
+    route = respx_mock.get(url__startswith="https://opendata.adsb.fi/api/v3/lat/").respond(200, json={"now": 1, "ac": [{"hex": "p"}]})
     sink = await run_briefly(regions)
     assert route.call_count >= 9
     assert all(t == "raw.adsb" for t, _, _ in sink.sent)
@@ -85,6 +101,17 @@ async def test_429_honours_retry_after(respx_mock, monkeypatch):
         p = adsb._Poller(client, MemorySink(), Heartbeat(None))
         await p.poll(MIL_URL)
     assert 119 < p.not_before[adsb.ALL] - adsb.time.monotonic() <= 120
+
+
+async def test_429_honours_ratelimit_reset(respx_mock, monkeypatch):
+    # daily quota (seen on adsb.lol): 429 with x-ratelimit-reset in seconds, far beyond BACKOFF_MAX
+    monkeypatch.setattr(adsb, "RATE_LIMIT_MIN", 60)
+    headers = {"x-ratelimit-limit": "500, 500;w=86400", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "43365"}
+    respx_mock.get(MIL_URL).respond(429, headers=headers)
+    async with httpx.AsyncClient() as client:
+        p = adsb._Poller(client, MemorySink(), Heartbeat(None))
+        await p.poll(MIL_URL)
+    assert 43364 < p.not_before[adsb.ALL] - adsb.time.monotonic() <= 43365
 
 
 async def test_429_without_header_waits_rate_limit_min(respx_mock, monkeypatch):
@@ -119,11 +146,11 @@ async def test_429_pauses_every_url(respx_mock, monkeypatch):
     # the rate limit is per client IP: after a 429 on one URL, polling the others only extends the ban
     monkeypatch.setattr(adsb, "RATE_LIMIT_MIN", 60)
     respx_mock.get(MIL_URL).respond(429)
-    point = respx_mock.get(url__startswith="https://api.adsb.lol/v2/point/").respond(200, json={"now": 1, "ac": []})
+    point = respx_mock.get(url__startswith="https://opendata.adsb.fi/api/v3/lat/").respond(200, json={"now": 1, "ac": []})
     async with httpx.AsyncClient() as client:
         p = adsb._Poller(client, MemorySink(), Heartbeat(None))
         await p.poll(MIL_URL)
-        await p.poll("https://api.adsb.lol/v2/point/1/2/250")
+        await p.poll("https://opendata.adsb.fi/api/v3/lat/1/lon/2/dist/250")
     assert point.call_count == 0
 
 
