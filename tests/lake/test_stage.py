@@ -29,8 +29,8 @@ def adsb(hex_, flags=None):
     return {"url": "https://x/v3/lat/1/lon/2/dist/250", "now": 1795209126000, "ac": a}
 
 
-def put(root, topic, payloads, start=0):
-    recs = [Record(topic, 0, start + i, b"k", make_envelope(topic, p, TS), TS) for i, p in enumerate(payloads)]
+def put(root, topic, payloads, start=0, ts=TS):
+    recs = [Record(topic, 0, start + i, b"k", make_envelope(topic, p, ts), ts) for i, p in enumerate(payloads)]
     write_batch(LocalFileSystem(), str(root), recs)
 
 
@@ -82,6 +82,32 @@ def test_stage_log_balances(con, tmp_path):
     assert r[4] == H
 
 
+def test_antijoin_scoped_to_ingest_hour(con, tmp_path):
+    prev = H - timedelta(hours=1)
+    put(tmp_path, "raw.ais", [ais(i) for i in range(5)], ts=prev + timedelta(minutes=30))
+    stage_hour(con, "raw.ais", prev, str(tmp_path), "staged", REGIONS)
+    put(tmp_path, "raw.ais", [ais(i) for i in range(5)])  # same (partition, offset), hour H
+    assert run(con, tmp_path)["ais_position"] == 5
+
+
+def test_stage_log_balances_after_restage(con, tmp_path):
+    put(tmp_path, "raw.adsb", [adsb("a1"), adsb("a2", 4)])
+    run(con, tmp_path, "raw.adsb")
+    put(tmp_path, "raw.adsb", [adsb("a3"), adsb("a4", 8), {"url": "u", "now": 1, "ac": {}}], start=2)
+    run(con, tmp_path, "raw.adsb")
+    r = con.execute("SELECT raw_unique, staged, excluded_privacy, skipped_type FROM staged.stage_log ORDER BY run_at DESC LIMIT 1").fetchone()
+    assert r == (5, 2, 2, 1)
+    assert con.execute("SELECT count(*) FROM staged.adsb_state WHERE ingest_hour = ?", [H]).fetchone()[0] == r[1]
+
+
+def test_stage_log_balances_ais_two_tables(con, tmp_path):
+    static = {"MessageType": "ShipStaticData", "MetaData": {"MMSI": 7, "time_utc": "2026-11-20 12:11:36.5 +0000 UTC"},
+              "Message": {"ShipStaticData": {"Name": "A", "Type": 70}}}
+    put(tmp_path, "raw.ais", [ais(1), ais(2), static, ais(3, "SomethingNew")])
+    assert run(con, tmp_path) == {"ais_position": 2, "ais_static": 1}
+    assert con.execute("SELECT raw_unique, staged, excluded_privacy, skipped_type FROM staged.stage_log").fetchone() == (4, 3, 0, 1)
+
+
 def test_connect_requires_settings():
     with pytest.raises(ValueError, match="s3_lake_bucket"):
         connect(Settings())
@@ -91,7 +117,7 @@ def test_connect_requires_settings():
 @pytest.mark.skipif(not os.environ.get("VIGIE_IT"), reason="VIGIE_IT not set")
 def test_stage_hour_live():
     s = Settings.from_env()
-    con = connect(s, "1536MB")
+    con = connect(s)
     hour, schema = datetime(2026, 11, 19, 12, tzinfo=UTC), "lake.staged_it"
     ensure_namespaces(con)
     con.execute("CREATE SCHEMA IF NOT EXISTS lake.staged_it")
@@ -99,7 +125,6 @@ def test_stage_hour_live():
         ensure_tables(con, schema, REGIONS)
         for topic in ("raw.ais", "raw.adsb", "raw.gdelt"):
             g = raw_glob(f"s3://{s.s3_bucket}", topic, hour)
-            t0 = datetime.now(UTC)
             ins = stage_hour(con, topic, hour, f"s3://{s.s3_bucket}", schema, REGIONS)
             r = con.execute(f"SELECT raw_unique, staged, excluded_privacy, skipped_type FROM {schema}.stage_log WHERE topic = ? ", [topic]).fetchone()
             # independent check: per-object offset intervals, merged per partition
@@ -110,14 +135,11 @@ def test_stage_hour_live():
                 if hi >= lo:
                     expected += hi - lo + 1
                     last[p] = hi
-            print(f"LIVE {topic} {(datetime.now(UTC) - t0).total_seconds():.0f}s inserted={ins} log={r} expected_unique={expected}")
             assert r[0] == r[1] + r[2] + r[3]
             assert r[0] == expected
             assert stage_hour(con, topic, hour, f"s3://{s.s3_bucket}", schema, REGIONS) == dict.fromkeys(ins, 0)
-        for t in ("ais_position", "ais_static", "adsb_state", "gdelt_event"):
-            print("LIVE rows", t, con.execute(f"SELECT count(*) FROM {schema}.{t}").fetchone()[0])
-        print("LIVE static share", con.execute(
-            f"SELECT count(*), count(name), count(call_sign), count(ship_type), count(imo) FROM {schema}.ais_static").fetchone())
+        shares = con.execute(f"SELECT count(name), count(call_sign), count(ship_type), count(imo) FROM {schema}.ais_static").fetchone()
+        assert all(shares)  # Task 2 JSON paths hit real rows
     finally:
         for t in ("ais_position", "ais_static", "adsb_state", "gdelt_event", "stage_log"):
             con.execute(f"DROP TABLE IF EXISTS {schema}.{t}")
