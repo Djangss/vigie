@@ -193,9 +193,9 @@ def _push(url: str, **params: str) -> None:
         log.warning("lake push failed: %s %s", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
 
 
-@run_failure_sensor(monitored_jobs=[stage_job, dbt_job], default_status=DefaultSensorStatus.RUNNING)
+@run_failure_sensor(monitored_jobs=[stage_job, dbt_job, maintenance_job], default_status=DefaultSensorStatus.RUNNING)
 def lake_failure_alert(context) -> None:
-    """A failed run goes DOWN at once instead of waiting out the push interval (stage) or staying silent (dbt)."""
+    """A failed run goes DOWN at once instead of waiting out the push interval (stage) or staying silent (dbt, maintenance)."""
     url = Settings.from_env().kuma_push["lake"]
     if url:
         _push(url, status="down", msg=f"{context.dagster_run.job_name} failed")

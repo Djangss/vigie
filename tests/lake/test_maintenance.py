@@ -2,10 +2,12 @@ import os
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from types import SimpleNamespace
 from pyarrow.fs import LocalFileSystem
 
 pytest.importorskip("pyiceberg")  # lake group only
 
+from vigie.lake import maintenance
 from vigie.lake.maintenance import sweep
 
 NOW = datetime(2026, 11, 20, 12, tzinfo=UTC)
@@ -76,3 +78,33 @@ def test_sweep_with_data_files_ok(table):
     loc, refs = table
     got = sweep(LocalFileSystem(), f"file://{loc}", refs, NOW, data_files={f"file://{loc}/data/ref.parquet"})
     assert got["deleted"] == 1
+
+
+def test_maintain_rejects_foreign_table_before_compaction(monkeypatch):
+    calls = []
+
+    class Tbl:
+        def location(self):
+            return "s3://other-bucket/x"
+
+    class Cat:
+        def list_tables(self, ns):
+            return [("staged", "t")]
+
+        def load_table(self, name):
+            return Tbl()
+
+    class Con:
+        def execute(self, sql):
+            calls.append(sql)
+
+        def close(self):
+            pass
+
+    s = SimpleNamespace(s3_lake_bucket="lake", s3_bucket="raw")
+    monkeypatch.setattr(maintenance, "iceberg_catalog", lambda s: Cat())
+    monkeypatch.setattr(maintenance, "lake_filesystem", lambda s: None)
+    monkeypatch.setattr(maintenance, "connect", lambda s: Con())
+    with pytest.raises(ValueError, match="outside the lake bucket"):
+        maintenance.maintain(s)
+    assert calls == []

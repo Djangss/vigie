@@ -36,7 +36,6 @@ def tick(monkeypatch, tmp_path):
             pass
     for name in ("connect", "ensure_namespaces", "ensure_tables"):
         monkeypatch.setattr(d, name, lambda *a, **k: Con())
-    monkeypatch.setattr(d, "maintain", lambda *a, **k: {})
     for name in ("reconciles", "no_duplicate_offsets", "volume_ok"):
         monkeypatch.setattr(d, name, lambda *a, **k: True)
     monkeypatch.setattr(d, "has_stage_log", lambda *a, **k: True)
@@ -55,6 +54,12 @@ def tick(monkeypatch, tmp_path):
                 raise RuntimeError("boom")
             return {"t": 1}
         monkeypatch.setattr(d, "stage_hour", stage)
+
+        def maintain(*a, **k):
+            if fail:
+                raise RuntimeError("boom")
+            return {}
+        monkeypatch.setattr(d, "maintain", maintain)
 
         def dbt_cli(self, args, **k):  # no real dbt: fail, or leave a build file for the rename
             class Inv:
@@ -172,3 +177,8 @@ def test_dbt_failure_push_error_does_not_raise(tick, kuma):
     kuma.mock(side_effect=httpx.ConnectError("refused"))
     tick("dbt_job", fail=True)
     assert kuma.call_count == 1
+
+
+def test_maintenance_failure_pushes_down(tick, kuma):
+    tick("maintenance_job", fail=True)
+    assert pushes(kuma) == [{"status": "down", "msg": "maintenance_job failed", "ping": ""}]

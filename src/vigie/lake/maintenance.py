@@ -79,6 +79,10 @@ def maintain(s: Settings, dry_run: bool = False, namespace: str = "staged") -> d
     now = datetime.now(UTC)
     cat, fs = iceberg_catalog(s), lake_filesystem(s)
     tables = [ident[-1] for ident in cat.list_tables(namespace)]
+    for t in tables:  # before any write: a table outside the lake bucket is never compacted
+        loc = cat.load_table(f"{namespace}.{t}").location().rstrip("/") + "/"
+        if not loc.startswith(f"s3://{s.s3_lake_bucket}/") or loc.startswith(f"s3://{s.s3_bucket}/"):
+            raise ValueError(f"{t}: location {loc} is outside the lake bucket")
     if not dry_run:
         con = connect(s)
         try:
@@ -90,8 +94,6 @@ def maintain(s: Settings, dry_run: bool = False, namespace: str = "staged") -> d
     for t in tables:
         tbl = cat.load_table(f"{namespace}.{t}")
         loc = tbl.location().rstrip("/") + "/"
-        if not loc.startswith(f"s3://{s.s3_lake_bucket}/") or loc.startswith(f"s3://{s.s3_bucket}/"):
-            raise ValueError(f"{t}: location {loc} is outside the lake bucket")
         cutoff = int((now - KEEP_SNAPSHOTS).timestamp() * 1000)
         old = [x for x in tbl.metadata.snapshots if x.timestamp_ms < cutoff and x.snapshot_id != tbl.metadata.current_snapshot_id]
         if old and not dry_run:
