@@ -46,7 +46,7 @@ Other inputs:
   - Never print secrets.
 - Never run `infra/oracle/bootstrap.sh`. Never overwrite the node's `.env`. Never touch the P1 services or rebuild `vigie:latest`.
 - Sync to the node only with this command (no `--delete`):
-  `rsync -a --exclude .git --exclude .venv --exclude .superpowers --exclude __pycache__ --exclude .pytest_cache --exclude deploy/.env --exclude 'infra/oracle/*' --exclude 'infra/storage/.terraform' --exclude 'infra/storage/*.tfstate*' /home/djg/Project/vigie/ ubuntu@vigie-node:/opt/vigie/`
+  `rsync -a --exclude .git --exclude .venv --exclude .superpowers --exclude __pycache__ --exclude .pytest_cache --exclude deploy/.env --exclude 'infra/oracle/*' --exclude 'infra/storage/.terraform' --exclude 'infra/storage/*.tfstate*' --exclude ops/data /home/djg/Project/vigie/ ubuntu@vigie-node:/opt/vigie/`
 - Licensing, recorded in `docs/sources.md`:
   - adsb.lol history: ODbL 1.0, with attribution.
   - OpenSanctions: CC BY-NC 4.0, non-commercial. Confirm it on opensanctions.org/licensing in Task 2.
@@ -64,8 +64,8 @@ Other inputs:
 - **History envelope.** A history object has the live archive schema (`ingested_at, key, value, partition, offset`). In each row:
   - The envelope is `{"v":1, "source":"adsb.lol-history", "ingested_at":<point time>, "payload":{...}}`. `ingested_at` is the observation time, because there was no live ingest.
   - So `ingest_hour` equals the event hour, and the hour-scoped dedupe still holds.
-  - `partition` = 0. `offset` = the row's position in the window's output, ordered by (`point_time`, `hex`), so a re-run of the same input gives the same offsets.
-- **History payload** has the live adsb.fi shape, so `select_sql("adsb_state", ...)` parses it unchanged: `{"url":"adsblol-history://<release tag>", "now":<point time ms>, "ac":{hex, flight, r, t, desc, category, dbFlags, lat, lon, alt_baro, alt_geom, gs, track, squawk, nic, nac_p, sil, gva, nic_baro, seen_pos: 0}}`. `alt_baro` keeps the string `"ground"`.
+  - Each release run is clipped to its own UTC day ∩ the window. `partition` = the day as `YYYYMMDD` (e.g. `20261117`), which never collides with live Kafka partitions or with another release. `offset` = the row's position in that run's output, ordered by (`point_time`, `hex`), so a re-run of the same input gives the same offsets.
+- **History payload** has the live adsb.fi shape, so `select_sql("adsb_state", ...)` parses it unchanged: `{"url":"adsblol-history://<release tag>" (with the suffix `/v2/mil` when `dbFlags & 1`, so staging sets `feed = 'mil'` as for live), "now":<point time ms>, "ac":{hex, flight, r, t, desc, category, dbFlags, lat, lon, alt_baro, alt_geom, gs, track, squawk, nic, nac_p, sil, gva, nic_baro, seen_pos: 0}}`. `alt_baro` keeps the string `"ground"`.
 - **One source per hour in the modeled layer.** The seed `adsb_history_window.csv` (`start,end`) holds `2026-11-16 23:00:00+00,2026-11-17 12:00:00+00`. Inside that half-open window, `fct_aircraft_state` and `dim_aircraft` read `adsb_history` only. Outside it, they read `adsb_state` only.
 - **Reference snapshots.** Each reference row carries `snapshot_date DATE` (the UTC run date). An asset inserts only when there is no row for that `snapshot_date`, so a re-run on the same day adds nothing, with no DELETE or MERGE on Iceberg.
 
@@ -87,7 +87,7 @@ Other inputs:
 - Create: `infra/storage/README.md` (5 lines: which env vars to export, the import commands, and that state is local)
 
 **Interfaces:**
-- Produces two providers. Both are `aminueza/minio` (pin the latest `~> 3.x` at build time) with `minio_region = "eu-central"` and `minio_ssl = true`:
+- Produces two providers. Both are `aminueza/minio`: copy the provider block from Hetzner's guide "Creating a Bucket via MinIO Terraform Provider" (docs.hetzner.com) and pin the version it uses. Do not write it from memory:
   - `minio.fsn1` on `fsn1.your-objectstorage.com`;
   - `minio.nbg1` on `nbg1.your-objectstorage.com`.
 - Produces two resources:
@@ -110,7 +110,7 @@ Human prerequisite: in a THOR shell, the user exports `MINIO_USER` and `MINIO_PA
 - Create: `src/vigie/lake/reference.py`
 - Create: `config/reference.yaml`
 - Create: `docs/sources.md`
-- Modify: `src/vigie/lake/defs.py`, `src/vigie/lake/catalog.py` (`ensure_namespaces` adds `lake.reference`)
+- Modify: `src/vigie/lake/defs.py`, `src/vigie/lake/catalog.py` (`ensure_namespaces` adds `lake.reference`), `docs/decisions/0002-iceberg-catalog.md` (a short section saying that lake code now writes new objects to `vigie--raw`, only under `reference/` and `history.adsb/` and only through `put_once`; the shared S3 keys mean this rule is enforced by code, not by permissions)
 - Test: `tests/lake/test_reference.py`, `tests/lake/test_defs.py`
 
 **Interfaces:**
@@ -214,8 +214,10 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
 - It never writes `ownOp`. A trace that has it simply drops it.
 
 - [ ] **Step 1: Spike.**
-  - Download `v2026.11.17-planes-readsb-prod-0` (about 3.5 GB) on THOR and stream it.
+  - Download `v2026.11.16-…-prod-0` and `v2026.11.17-…-prod-0` (about 3.5 GB each) on THOR and stream them.
   - Print the keys of one `trace_full_*.json` and its first 3 points.
+  - For each release, print the min and max point time, and confirm which release holds 2026-11-16 23:00.
+  - For 20 aircraft seen in the Baltic circle, compare the point counts in `prod-0` and `staging-0`. If `staging-0` adds receivers that `prod-0` lacks, choose the release from the numbers, not from the name, and record the choice in the plan.
   - Record the confirmed point layout in the plan's Interfaces above, and build the fixture from it with 2 aircraft: one civil inside the Baltic circle with a null details point and a `"ground"` point, and one with `dbFlags` 8.
 - [ ] **Step 2: Failing tests:**
   - `test_details_carried_forward`
@@ -225,6 +227,7 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
   - `test_offsets_deterministic`: two runs give identical `(ingested_at, offset)`.
   - `test_no_ownop`
   - `test_window_half_open`: a point at `--end` is excluded.
+  - `test_two_releases_no_offset_overlap`: two releases whose traces overlap midnight give disjoint `(partition, offset)` keys, and each point lands in exactly one release's output (its own UTC day).
 - [ ] **Step 3:** Run them. Expected: FAIL. Then implement them and make them pass. Run the full suite.
 - [ ] **Step 4:** Run the converter for both release days over the gap window.
   - Record the rows per hour, the distinct aircraft, the output size, and the wall time.
@@ -236,7 +239,7 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
 
 **Files:**
 - Modify: `src/vigie/lake/staging_sql.py` (`TABLES` gains `"adsb_history": "history.adsb"`; `_cols`, `_taken` and `excluded_sql` treat `adsb_history` like `adsb_state`), `src/vigie/lake/defs.py`
-- Create: `ops/upload_history.py`, `dbt/seeds/adsb_history_window.csv`
+- Create: `src/vigie/lake/upload_history.py`, `dbt/seeds/adsb_history_window.csv`
 - Modify: `dbt/models/fct_aircraft_state.sql`, `dbt/models/dim_aircraft.sql`, `dbt/models/sources.yml`, `docs/lake-2026-11.md`, `docs/ops-log.md`, `docs/superpowers/plans/2026-11-20-vigie-p2a-lakehouse.md` (stub pointer)
 - Test: `tests/lake/test_staging_sql.py`, `tests/lake/test_stage.py`, `tests/lake/test_dbt.py`, `tests/lake/test_defs.py`
 
@@ -250,7 +253,7 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
   - `history_job` with no schedule. It is run by a Dagster backfill over the window's 13 partitions.
   - Add `history_job` to `lake_failure_alert`.
   - `stage_job` and `lake_heartbeat` stay unchanged.
-- `ops/upload_history.py <local dir>` runs in a one-off `lake` tools container on the node. It calls `put_once` for each file into `vigie--raw`, and prints counts only: `uploaded`, `already present`.
+- `python -m vigie.lake.upload_history <dir>` runs in a one-off `lake` tools container on the node. It lives in `src/` because the `lake` image copies `src`, `config` and `dbt` but not `ops/`. It calls `put_once` for each file into `vigie--raw`, and prints counts only: `uploaded`, `already present`.
 - dbt:
   - `fct_aircraft_state` = (`adsb_state` outside the window) UNION ALL (`adsb_history` inside the window), plus a column `source` (`live` | `history`). The dedupe stays as it is today.
   - `dim_aircraft` reads the same union.
@@ -265,8 +268,8 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
 - [ ] **Step 2:** Run them. Expected: FAIL. Then implement them and make them pass. Run the full suite.
 - [ ] **Step 3: Deploy and upload.**
   - Rsync the code, then `up -d --build lake-daemon lake-web`.
-  - `scp` the Task 4 output to `/data/lake/history-in/` on the node.
-  - Run `ops/upload_history.py` in the tools container. Expected: `uploaded 13`.
+  - `scp -r` the Task 4 output to `/home/ubuntu/history-in/` on the node. `/data/lake` is a named volume, not a host path.
+  - Run `docker compose -f deploy/compose.yaml --profile tools run --rm -v /home/ubuntu/history-in:/in:ro lake python -m vigie.lake.upload_history /in`. Expected: `uploaded 13`. Afterwards, delete `/home/ubuntu/history-in`.
   - Run it a second time. Expected: `already present 13`.
 - [ ] **Step 4: Stage.**
   - Run a Dagster backfill of `history_job` over 2026-11-16-23:00 to 2026-11-17-11:00.
