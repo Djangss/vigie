@@ -182,3 +182,10 @@ def test_dbt_failure_push_error_does_not_raise(tick, kuma):
 def test_maintenance_failure_pushes_down(tick, kuma):
     tick("maintenance_job", fail=True)
     assert pushes(kuma) == [{"status": "down", "msg": "maintenance_job failed", "ping": ""}]
+
+
+def test_reference_job_wired():
+    from vigie.lake.defs import reference_job, reference_schedule
+
+    assert (reference_schedule.cron_schedule, reference_schedule.execution_timezone, reference_schedule.job_name) == ("30 16 * * *", "UTC", "reference_job")
+    assert reference_job.name in {j.name for j in lake_failure_alert._monitored_jobs}
