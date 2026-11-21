@@ -90,13 +90,13 @@ layer back into Iceberg without changing the catalog.
   queues. It neither expires snapshots nor removes orphan files.
 - pyiceberg 0.12 has no orphan-file API.
 
-So the maintenance job (a later task) does, per table: compaction, then expiry of snapshots older
-than a retention window, then a sweep that deletes objects under the table location that no live
-metadata references and that are older than a day. One insert writes about 4 objects (41 objects
+So the maintenance job does, per table: compaction, then expiry of snapshots older
+than 7 days (`KEEP_SNAPSHOTS`), then a sweep that deletes objects under the table location that no live
+metadata references and that are older than 3 days (`MIN_ORPHAN_AGE`). One insert writes about 4 objects (41 objects
 after create plus 10 inserts). Without expiry and sweep, the planned 30k snapshots by 2027-03-31
 mean about 120k objects and every superseded data file kept forever.
 
-pyiceberg is not in the `lake` dependency group yet. The maintenance task adds it.
+pyiceberg 0.12.0 is pinned in the `lake` dependency group.
 
 ## What forces a change
 

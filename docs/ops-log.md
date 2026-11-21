@@ -96,8 +96,9 @@ Goal: prove that a dead ingestor raises an alert and that recovery is visible.
 - `minute_gaps` persisted an hour only when `hour + 1h <= now - 6h`, which is the H+7h tick. The trailing
   re-stage stages H for the last time at the H+6h:20 tick, so steady state never wrote a gap. The
   condition is now `hour + 6h <= now`. `lake-daemon` and `lake-web` redeployed at 05:26:27.
-- Hours whose last scheduled re-stage ran before the fix (up to 2026-11-20 23:00) have no gap rows. A
-  backfill of those hours would add them.
+- Only the hours 2026-11-20 21:00 to 23:00 have unpersisted gaps: their last scheduled re-stage ran
+  before the fix. Earlier hours were persisted by the backfill, and 2026-11-21 00:00 by the manual run.
+  A backfill of those three hours would add them.
 
 ## 2026-11-21 06:18 — Drill: catalog outage
 
@@ -109,10 +110,11 @@ Goal: prove that a lake failure raises an alert at once and that staging recover
 | :20 tick, 6 `stage_job` runs (hours 00 to 05) | 06:20:07 to 06:21:02 | all FAILURE (catalog unreachable) |
 | Kuma `vigie-lake` PENDING | 06:20:28 | push `stage_job failed` (retry 1 of 1) |
 | Kuma `vigie-lake` DOWN | 06:20:28 | important event, `stage_job failed`: ntfy alert |
+| Kuma `vigie-lake` "No heartbeat in the time window" | 06:39:00 | still DOWN |
 | `docker compose start catalog` | 06:49:48 | healthy at 06:49:59 |
 | manual `stage_job` 2026-11-21-00:00 | 06:50:07 to 06:50:43 | SUCCESS (this hour had left the trailing window) |
 | 07:20 tick, 6 `stage_job` runs (hours 01 to 06) | 07:20:09 to 07:24:22 | all SUCCESS: hours 01 to 05 re-staged, Kuma push withheld (failures < 75 min old) |
-| Kuma `vigie-lake` "No heartbeat in the time window" | 06:39:00, 07:54:00 | still DOWN |
+| Kuma `vigie-lake` "No heartbeat in the time window" | 07:54:00 | still DOWN |
 | 08:20 tick, first run SUCCESS | 08:20:06 to 08:20:46 | heartbeat pushed |
 | Kuma `vigie-lake` UP | 08:21:14 | important event, "OK": ntfy recovery |
 
@@ -124,6 +126,13 @@ Goal: prove that a lake failure raises an alert at once and that staging recover
 - **Time to green after restart: 1 h 31 min** (06:49:48 to 08:21:14). The data was back at 07:24, but
   `lake_heartbeat` withholds pushes for 75 min after the last failed run (06:21:02). So the first push
   came at the 08:20 tick. All 24 `stage_job` runs from 07:20 to 10:24 succeeded, and Kuma has stayed UP
-  (last push before 11:00 at 10:23:40).
+  (as of 10:24).
 - Hour 2026-11-21-00:00 failed at its last trailing tick (06:20), so only the manual run re-staged it.
   After an outage longer than one tick, re-run the hour that left the trailing window by hand, or backfill.
+
+## Recovery notes: lake alerts and rebuilds
+
+- After a `dbt_job` failure, Kuma `vigie-lake` stays DOWN until the next success. Re-run `dbt_job` by hand
+  to clear it.
+- Rebuild and restart the lake services (Dagster code location) with
+  `docker compose -f deploy/compose.yaml up -d --build lake-daemon lake-web`.
