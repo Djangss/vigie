@@ -8,3 +8,9 @@ sources:
       - name: ais_static
       - name: adsb_state
       - name: gdelt_event
+  - name: reference
+    database: lake
+    schema: reference
+    tables:
+      - name: sanctioned_vessel
+      - name: price_series

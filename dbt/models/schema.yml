@@ -22,7 +22,15 @@ models:
     columns:
       - {name: global_event_id, data_tests: [unique, not_null]}
       - {name: event_time, data_tests: [not_null]}
+  - name: fct_price
+    columns:
+      - {name: series_id, data_tests: [not_null]}
+      - {name: obs_date, data_tests: [not_null]}
+  - name: dim_sanctioned_vessel
 seeds:
+  - name: dim_port
+    columns:
+      - {name: wpi_number, data_tests: [unique, not_null]}
   - name: dim_region
     columns:
       - {name: region, data_tests: [unique, not_null]}
