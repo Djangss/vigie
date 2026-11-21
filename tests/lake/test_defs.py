@@ -10,7 +10,7 @@ pytest.importorskip("dagster")  # lake group only
 
 from dagster import DagsterInstance, Definitions, build_schedule_context, build_sensor_context
 
-from vigie.lake.defs import dbt_failure_alert, defs, lake_heartbeat, stage_schedule
+from vigie.lake.defs import lake_failure_alert, defs, lake_heartbeat, stage_schedule
 
 URL = "https://kuma.example/api/push/x"
 
@@ -47,7 +47,7 @@ def tick(monkeypatch, tmp_path):
     inst = DagsterInstance.ephemeral()
     state = {"cursor": lake_heartbeat.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo)).cursor}
 
-    alert = {"cursor": dbt_failure_alert.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo)).cursor}
+    alert = {"cursor": lake_failure_alert.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo)).cursor}
 
     def run(job_name, fail=False):
         def stage(*a, **k):
@@ -68,7 +68,7 @@ def tick(monkeypatch, tmp_path):
         kw = {"partition_key": "2026-11-20-12:00"} if job_name == "stage_job" else {}
         repo.get_job(job_name).execute_in_process(instance=inst, raise_on_error=False, **kw)
         state["cursor"] = lake_heartbeat.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo, cursor=state["cursor"])).cursor
-        alert["cursor"] = dbt_failure_alert.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo, cursor=alert["cursor"])).cursor
+        alert["cursor"] = lake_failure_alert.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo, cursor=alert["cursor"])).cursor
     return run
 
 
@@ -92,7 +92,12 @@ def test_heartbeat_on_success(tick, kuma):
 def test_heartbeat_withheld_after_recent_failure(tick, kuma):
     tick("stage_job", fail=True)
     tick("stage_job")
-    assert kuma.call_count == 0
+    assert [p["status"] for p in pushes(kuma)] == ["down"]
+
+
+def test_stage_failure_pushes_down(tick, kuma):
+    tick("stage_job", fail=True)
+    assert pushes(kuma) == [{"status": "down", "msg": "stage_job failed", "ping": ""}]
 
 
 def test_heartbeat_ignores_maintenance(tick, kuma):
@@ -117,7 +122,7 @@ def test_error_check_blocks_heartbeat(tick, kuma, monkeypatch):
 
     monkeypatch.setattr(d, "reconciles", lambda *a, **k: False)
     tick("stage_job")
-    assert kuma.call_count == 0
+    assert [p["status"] for p in pushes(kuma)] == ["down"]
 
 
 def test_warn_check_does_not_block_heartbeat(tick, kuma, monkeypatch):
