@@ -29,7 +29,7 @@ def fill(con, minutes, table="a", hour=H):
         con.execute(f"INSERT INTO staged.{table} VALUES (?, ?, 0, ?)", [hour + timedelta(minutes=m, seconds=5), hour, m])
 
 
-NOW = H + timedelta(hours=8)  # H is final: H + 1h <= NOW - 6h
+NOW = H + timedelta(hours=8)  # H is final: H + 6h <= NOW
 
 
 def gaps(con, tables="staged.a", hour=H, now=NOW):
@@ -51,16 +51,26 @@ def test_minute_gaps_finds_drill_shape(con):
 
 def test_minute_gaps_young_hour_reported_not_persisted(con):
     fill(con, [*range(12), *range(21, 60)])
-    g = gaps(con, now=H + timedelta(hours=6, minutes=59))  # H + 1h > now - 6h
+    g = gaps(con, now=H + timedelta(hours=5, minutes=20))  # tick before the last re-stage of H
     assert g == [(H + timedelta(minutes=12), H + timedelta(minutes=20))]
     assert persisted(con) == 0
 
 
 def test_minute_gaps_final_hour_persisted_once(con):
     fill(con, [*range(12), *range(21, 60)])
-    gaps(con, now=H + timedelta(hours=7))  # boundary: exactly final
+    gaps(con, now=H + timedelta(hours=6, minutes=20))  # the tick that stages H for the last time
     assert persisted(con) == 1
     gaps(con)
+    assert persisted(con) == 1
+
+
+def test_minute_gaps_persist_at_last_trailing_tick(con):
+    from vigie.lake.stage import trailing_hours
+
+    tick = H + timedelta(hours=6, minutes=20)
+    assert trailing_hours(tick)[-1] == H  # this tick is the last re-stage of H, so it must persist
+    fill(con, [*range(12), *range(21, 60)])
+    gaps(con, now=tick)
     assert persisted(con) == 1
 
 

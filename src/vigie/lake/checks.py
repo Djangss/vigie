@@ -28,7 +28,7 @@ def minute_gaps(
 ) -> list[tuple[datetime, datetime]]:
     """Runs of >= min_gap_min consecutive empty minutes (by ingested_at); end is the last empty minute, inclusive.
     With `topic`, each gap is recorded in {schema}.source_gap, once per (topic, gap_start), but only for a final hour
-    (outside the 6 h trailing re-stage window): a late object may still fill a younger gap and rows are never updated."""
+    (from the tick that re-stages it for the last time, now >= hour + 6h): a late object may still fill a younger gap and rows are never updated."""
     tables = [table] if isinstance(table, str) else list(table)
     src = " UNION ALL ".join(f"SELECT ingested_at FROM {t}" for t in tables)
     h = _ts(hour)
@@ -42,7 +42,7 @@ def minute_gaps(
             if m - start >= min_gap_min:
                 gaps.append((hour + timedelta(minutes=start), hour + timedelta(minutes=m - 1)))
             start = None
-    if topic and hour + timedelta(hours=1) <= (now or datetime.now(UTC)) - timedelta(hours=6):
+    if topic and hour + timedelta(hours=6) <= (now or datetime.now(UTC)):  # the H+6h:20 tick is the last re-stage of H
         con.execute(f"CREATE TABLE IF NOT EXISTS {schema}.source_gap ({GAP_COLS})")
         for s, e in gaps:
             con.execute(
