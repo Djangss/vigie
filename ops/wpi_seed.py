@@ -6,6 +6,7 @@ Keeps only ports inside a focus-region bbox; region = first match in config orde
 """
 
 import csv
+import io
 import sys
 from pathlib import Path
 
@@ -20,7 +21,9 @@ def region_of(regions: list[Region], lat: float, lon: float) -> str:
 
 
 def seed_csv(src: Path, regions: list[Region]) -> str:
-    out = [HEADER]
+    buf = io.StringIO()
+    out = csv.writer(buf, lineterminator="\n")
+    out.writerow(HEADER)
     with Path(src).open(newline="", encoding="utf-8-sig") as f:
         for r in csv.DictReader(f):
             try:
@@ -29,9 +32,9 @@ def seed_csv(src: Path, regions: list[Region]) -> str:
                 continue
             region = region_of(regions, lat, lon)
             if region != "outside":
-                out.append([int(r["World Port Index Number"]), r["Main Port Name"], r["Country Code"], lat, lon,
+                out.writerow([int(r["World Port Index Number"]), r["Main Port Name"], r["Country Code"], lat, lon,
                             r["Harbor Size"], r["Harbor Type"], region])
-    return "".join(",".join(f'"{c}"' if isinstance(c, str) and "," in c else str(c) for c in row) + "\n" for row in out)
+    return buf.getvalue()
 
 
 if __name__ == "__main__":

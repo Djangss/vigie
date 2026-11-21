@@ -27,7 +27,7 @@ COLUMNS = {
     "fct_vessel_position": "mmsi event_time lat lon sog cog true_heading nav_status region ingest_hour",
     "fct_aircraft_state": "hex event_time feed lat lon alt_baro_ft on_ground gs track squawk nic nac_p sil gva gps_ok_before region ingest_hour",
     "fct_gdelt_event": "global_event_id event_time event_code event_root_code quad_class goldstein num_mentions avg_tone actor1_country actor2_country lat lon region source_url",
-    "dim_sanctioned_vessel": "imo mmsi caption flag risk datasets snapshot_date",
+    "dim_sanctioned_vessel": "imo mmsi caption flag entity_type risk datasets is_sanctioned snapshot_date",
     "fct_price": "series_id obs_date value",
     "dim_port": "wpi_number port_name country_code lat lon harbor_size harbor_type region",
     "dim_region": "region ais lat_min lon_min lat_max lon_max",
@@ -95,9 +95,13 @@ def make_source(path: Path) -> None:
     con.execute("CREATE TABLE reference.sanctioned_vessel (snapshot_date DATE, entity_id VARCHAR, entity_type VARCHAR, caption VARCHAR,"
                 " imo BIGINT, mmsi BIGINT, flag VARCHAR, countries VARCHAR, risk VARCHAR, datasets VARCHAR, url VARCHAR)")
     con.execute("""INSERT INTO reference.sanctioned_vessel VALUES
-        ('2026-11-19', 'e1', 'Vessel', 'OLD', 9000001, 111, 'pa', NULL, 'sanction', 'x', NULL),
-        ('2026-11-20', 'e1', 'Vessel', 'NEW', 9000001, 111, 'pa', NULL, 'sanction', 'x', NULL),
-        ('2026-11-20', 'e2', 'Vessel', 'NOID', NULL, NULL, 'pa', NULL, 'sanction', 'x', NULL)""")
+        ('2026-11-19', 'e1', 'VESSEL', 'OLD', 9000001, 111, 'pa', NULL, 'sanction', 'x', NULL),
+        ('2026-11-20', 'e1', 'VESSEL', 'NEW', 9000001, 111, 'pa', NULL, 'sanction', 'x', NULL),
+        ('2026-11-20', 'e2', 'VESSEL', 'NOID', NULL, NULL, 'pa', NULL, 'sanction', 'x', NULL),
+        ('2026-11-20', 'e3', 'ORGANIZATION', 'ACME', 9000009, NULL, 'pa', NULL, 'sanction', 'x', NULL),
+        ('2026-11-20', 'e4', 'VESSEL', 'DETAINED', 9000004, 444, 'pa', NULL, 'mare.detained;reg.warn', 'x', NULL),
+        ('2026-11-20', 'e5', 'VESSEL', 'EMPTYRISK', 9000005, 555, 'pa', NULL, '', 'x', NULL),
+        ('2026-11-20', 'e6', 'VESSEL', 'SANCTIONED', 9000006, 666, 'pa', NULL, 'mare.shadow;sanction', 'x', NULL)""")
     con.execute("CREATE TABLE reference.price_series (snapshot_date DATE, series_id VARCHAR, obs_date DATE, value DOUBLE)")
     con.execute("""INSERT INTO reference.price_series VALUES
         ('2026-11-19', 'S', '2026-11-18', 1.0),
@@ -192,7 +196,12 @@ def test_dim_region_seed(db):
 
 
 def test_dim_sanctioned_vessel_latest_snapshot(db):
-    assert db.execute("SELECT caption, snapshot_date FROM dim_sanctioned_vessel").fetchall() == [("NEW", date(2026, 11, 20))]
+    assert db.execute("SELECT caption, snapshot_date FROM dim_sanctioned_vessel WHERE caption IN ('OLD', 'NEW')").fetchall() == [("NEW", date(2026, 11, 20))]
+
+
+def test_dim_sanctioned_vessel_vessels_only_and_flag(db):
+    got = dict(db.execute("SELECT caption, is_sanctioned FROM dim_sanctioned_vessel").fetchall())
+    assert got == {"NEW": True, "DETAINED": False, "EMPTYRISK": False, "SANCTIONED": True}  # no ACME (organisation), no NOID
 
 
 def test_fct_price_latest_snapshot(db):
@@ -208,6 +217,15 @@ def test_wpi_seed_regions_and_filter():
     assert out == ["wpi_number,port_name,country_code,lat,lon,harbor_size,harbor_type,region",
                    "31170,GDANSK,PL,54.3994,18.6747,L,CN,baltic",
                    "52900,BANDAR ABBAS,IR,27.1833,56.2833,L,CN,hormuz_gulf"]  # Rotterdam is outside every bbox: dropped
+
+
+def test_wpi_seed_quotes_port_name(tmp_path):
+    src = tmp_path / "p.csv"
+    src.write_text('World Port Index Number,Region Name,Main Port Name,Country Code,Latitude,Longitude,Harbor Size,Harbor Type\n'
+                   '1,x,"PORT ""A"", BAY",PL,54.0,18.0,S,CN\n')
+    out = wpi_csv(src, load_regions(ROOT / "config/regions.yaml"))
+    import csv, io
+    assert list(csv.reader(io.StringIO(out)))[1][1] == 'PORT "A", BAY' and "\r" not in out
 
 
 def test_scd2_no_overlap(tmp_path):
