@@ -41,7 +41,10 @@ def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("KAFKA_BOOTSTRAP", "rp:9092")
     monkeypatch.setenv("KUMA_PUSH_AIS", "https://kuma/push/a")
     monkeypatch.setenv("ADSB_POLL_S", "45")
+    monkeypatch.setenv("S3_LAKE_BUCKET", "vigie--lake")
+    monkeypatch.setenv("CATALOG_URI", "http://catalog:8181/catalog")
     s = Settings.from_env()
     assert s.kafka_bootstrap == "rp:9092"
-    assert s.kuma_push == {"ais": "https://kuma/push/a", "adsb": None, "gdelt": None, "archive": None}
+    assert s.kuma_push == {"ais": "https://kuma/push/a", "adsb": None, "gdelt": None, "archive": None, "lake": None}
+    assert s.s3_lake_bucket == "vigie--lake" and s.catalog_uri == "http://catalog:8181/catalog"
     assert s.adsb_poll_s == 45 and s.mil_poll_s == 60 and s.s3_bucket == "vigie--raw"

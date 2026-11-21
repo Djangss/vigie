@@ -1,0 +1,28 @@
+version: 2
+models:
+  - name: dim_vessel
+    columns:
+      - {name: vessel_sk, data_tests: [unique, not_null]}
+      - {name: mmsi, data_tests: [not_null]}
+      - {name: valid_from, data_tests: [not_null]}
+  - name: dim_aircraft
+    columns:
+      - {name: aircraft_sk, data_tests: [unique, not_null]}
+      - {name: hex, data_tests: [not_null]}
+      - {name: valid_from, data_tests: [not_null]}
+  - name: fct_vessel_position
+    columns:
+      - {name: mmsi, data_tests: [not_null]}
+      - {name: event_time, data_tests: [not_null]}
+  - name: fct_aircraft_state
+    columns:
+      - {name: hex, data_tests: [not_null]}
+      - {name: event_time, data_tests: [not_null]}
+  - name: fct_gdelt_event
+    columns:
+      - {name: global_event_id, data_tests: [unique, not_null]}
+      - {name: event_time, data_tests: [not_null]}
+seeds:
+  - name: dim_region
+    columns:
+      - {name: region, data_tests: [unique, not_null]}

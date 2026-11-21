@@ -1,0 +1,2 @@
+load_from:
+  - python_module: {module_name: vigie.lake.defs, working_directory: /app}

@@ -1,0 +1,211 @@
+"""Dagster code location: hourly staging (trailing re-stage), daily dbt modeled layer, daily maintenance,
+Kuma heartbeat on run success."""
+
+import logging
+import os
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+import httpx
+from dagster import (
+    AssetCheckExecutionContext,
+    AssetCheckResult,
+    AssetCheckSeverity,
+    AssetExecutionContext,
+    Config,
+    DagsterRunStatus,
+    DefaultScheduleStatus,
+    DefaultSensorStatus,
+    Definitions,
+    HourlyPartitionsDefinition,
+    MaterializeResult,
+    RunsFilter,
+    RunRequest,
+    ScheduleDefinition,
+    ScheduleEvaluationContext,
+    asset,
+    asset_check,
+    define_asset_job,
+    in_process_executor,
+    run_failure_sensor,
+    run_status_sensor,
+    schedule,
+)
+from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
+
+from vigie.config import Settings
+from vigie.lake.catalog import connect, ensure_namespaces
+from vigie.lake.checks import (
+    ais_schema_drift, has_stage_log, load_ais_baseline, minute_gaps, no_duplicate_offsets, reconciles, topic_tables, volume_ok,
+)
+from vigie.lake.maintenance import maintain
+from vigie.lake.stage import ensure_tables, stage_hour, trailing_hours
+
+log = logging.getLogger(__name__)
+
+HOURLY = HourlyPartitionsDefinition(start_date="2026-11-16-18:00", timezone="UTC")
+
+
+def _staged(topic: str):
+    @asset(name=f"staged_{topic.split('.')[1]}", partitions_def=HOURLY, group_name="staged")
+    def _asset(context: AssetExecutionContext) -> MaterializeResult:
+        s = Settings.from_env()
+        con = connect(s)
+        try:
+            ensure_namespaces(con)
+            ensure_tables(con)
+            inserted = stage_hour(con, topic, context.partition_time_window.start, f"s3://{s.s3_bucket}")
+        finally:
+            con.close()
+        return MaterializeResult(metadata={"inserted": inserted})
+    return _asset
+
+
+staged_ais, staged_adsb, staged_gdelt = (_staged(t) for t in ("raw.ais", "raw.adsb", "raw.gdelt"))
+
+
+
+def _checks(a, topic: str):
+    """Asset checks for one staged asset and its partition. reconciles and no_duplicate_offsets are ERROR and blocking
+    (a failed run withholds the Kuma heartbeat); the rest are WARN, UI only."""
+    tables = topic_tables(topic)
+
+    def check(name: str, blocking: bool = False):
+        def deco(fn):
+            @asset_check(asset=a, name=name, blocking=blocking)
+            def _c(context: AssetCheckExecutionContext) -> AssetCheckResult:
+                hour = datetime.strptime(context.partition_key, "%Y-%m-%d-%H:%M").replace(tzinfo=UTC)
+                con = connect(Settings.from_env())
+                try:
+                    ok, meta = fn(con, hour)
+                finally:
+                    con.close()
+                return AssetCheckResult(passed=ok, metadata=meta,
+                                        severity=AssetCheckSeverity.ERROR if blocking else AssetCheckSeverity.WARN)
+            return _c
+        return deco
+
+    out = [
+        check("reconciles", True)(lambda con, h: (reconciles(con, topic, h), {})),
+        check("no_duplicate_offsets", True)(lambda con, h: (all(no_duplicate_offsets(con, t, h) for t in tables), {})),
+        check("volume_ok")(lambda con, h: (volume_ok(con, topic, h), {} if has_stage_log(con, topic, h) else {"note": "no stage_log row"})),
+    ]
+    if topic != "raw.gdelt":  # GDELT publishes every 15 min: minute gaps are meaningless
+        out.append(check("minute_gaps")(lambda con, h: (
+            not (g := minute_gaps(con, tables, h, topic=topic)), {"gaps": [f"{s:%H:%M}-{e:%H:%M}" for s, e in g]})))
+    if topic == "raw.ais":
+        out.append(check("ais_schema_drift")(lambda con, h: (
+            not (d := ais_schema_drift(con, h, load_ais_baseline(), f"s3://{Settings.from_env().s3_bucket}")), {"drift": d})))
+    return out
+
+
+checks = [c for a, t in ((staged_ais, "raw.ais"), (staged_adsb, "raw.adsb"), (staged_gdelt, "raw.gdelt")) for c in _checks(a, t)]
+
+# in-process: one DuckDB at a time in the 2g daemon container, and no concurrent Iceberg commits within a run
+stage_job = define_asset_job("stage_job", selection=[staged_ais, staged_adsb, staged_gdelt],
+                             partitions_def=HOURLY, executor_def=in_process_executor)
+
+
+@schedule(cron_schedule="20 * * * *", job=stage_job, execution_timezone="UTC", default_status=DefaultScheduleStatus.RUNNING)
+def stage_schedule(context: ScheduleEvaluationContext):
+    # re-stage the trailing 6 hours every tick: objects for an hour can land late (archive flush)
+    for h in trailing_hours(context.scheduled_execution_time or datetime.now(UTC)):
+        key = h.strftime("%Y-%m-%d-%H:%M")
+        yield RunRequest(run_key=key, partition_key=key)  # run_key dedupe is per tick
+
+
+DBT_PROJECT = DbtProject(project_dir=Path(__file__).parents[3] / "dbt")
+if not DBT_PROJECT.manifest_path.exists():  # the image parses at build time; a fresh checkout parses here
+    DBT_PROJECT.preparer.prepare(DBT_PROJECT)
+DBT_RESOURCE = DbtCliResource(project_dir=DBT_PROJECT, profiles_dir=str(DBT_PROJECT.project_dir),
+                              dbt_executable=str(Path(sys.executable).parent / "dbt"))  # venv not on PATH in the image
+
+
+def build_modeled(context: AssetExecutionContext, dbt: DbtCliResource):
+    """Build into DBT_BUILD_PATH, then rename into its parent's parent: readers only ever see a fully tested file."""
+    build = Path(os.environ.get("DBT_BUILD_PATH", "/data/lake/.build/modeled.duckdb"))
+    final = build.parent.parent / build.name
+    if context.is_subset:  # a partial build would replace the whole file with a few models
+        raise ValueError("the modeled layer builds all models at once: materialize every dbt asset")
+    build.parent.mkdir(parents=True, exist_ok=True)
+    for f in (build, Path(f"{build}.wal")):
+        f.unlink(missing_ok=True)
+    yield from dbt.cli(["build"], context=context).stream()  # raises on any failed model or test: no rename
+    if Path(f"{build}.wal").exists():
+        raise RuntimeError(f"{build}.wal left after dbt build: not renaming an unflushed file")
+    os.replace(build, final)
+
+
+modeled = dbt_assets(manifest=DBT_PROJECT.manifest_path, project=DBT_PROJECT, name="modeled")(build_modeled)
+
+
+dbt_job = define_asset_job("dbt_job", selection=[modeled], executor_def=in_process_executor)
+dbt_schedule = ScheduleDefinition(job=dbt_job, cron_schedule="0 2 * * *", execution_timezone="UTC",
+                                  default_status=DefaultScheduleStatus.RUNNING)
+
+
+class MaintenanceConfig(Config):
+    dry_run: bool = False
+
+
+@asset(group_name="maintenance")
+def lake_maintenance(config: MaintenanceConfig) -> MaterializeResult:
+    return MaterializeResult(metadata=maintain(Settings.from_env(), dry_run=config.dry_run))
+
+
+maintenance_job = define_asset_job("maintenance_job", selection=[lake_maintenance], executor_def=in_process_executor)
+maintenance_schedule = ScheduleDefinition(job=maintenance_job, cron_schedule="30 3 * * *", execution_timezone="UTC",
+                                          default_status=DefaultScheduleStatus.RUNNING)
+
+
+@run_status_sensor(run_status=DagsterRunStatus.SUCCESS, monitored_jobs=[stage_job], default_status=DefaultSensorStatus.RUNNING)
+def lake_heartbeat(context) -> None:
+    """Push only while staging is healthy: one failed hour in the last 75 min keeps Kuma from going green."""
+    url = Settings.from_env().kuma_push["lake"]
+    if not url:
+        return
+    failed = context.instance.get_run_records(RunsFilter(
+        job_name=stage_job.name, statuses=[DagsterRunStatus.FAILURE],
+        updated_after=datetime.now(UTC) - timedelta(minutes=75)), limit=1)
+    if failed:
+        log.warning("lake heartbeat withheld: stage_job run %s failed recently", failed[0].dagster_run.run_id)
+        return
+    # a stale modeled layer keeps Kuma down until the next dbt_job success
+    last_dbt = context.instance.get_run_records(RunsFilter(
+        job_name=dbt_job.name, statuses=[DagsterRunStatus.SUCCESS, DagsterRunStatus.FAILURE]), limit=1)
+    if last_dbt and last_dbt[0].dagster_run.status == DagsterRunStatus.FAILURE:
+        log.warning("lake heartbeat withheld: latest dbt_job run %s failed", last_dbt[0].dagster_run.run_id)
+        return
+    _push(url)
+
+
+def _push(url: str, **params: str) -> None:
+    """GET the Kuma push URL, `params` replacing its query keys of the same name. Errors are logged, never raised."""
+    if params:
+        u = urlsplit(url)
+        q = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k not in params]
+        url = urlunsplit(u._replace(query=urlencode(q + list(params.items()))))
+    try:
+        httpx.get(url, timeout=10).raise_for_status()
+    except httpx.HTTPError as e:  # never the URL: it carries the push token
+        log.warning("lake push failed: %s %s", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
+
+
+@run_failure_sensor(monitored_jobs=[stage_job, dbt_job, maintenance_job], default_status=DefaultSensorStatus.RUNNING)
+def lake_failure_alert(context) -> None:
+    """A failed run goes DOWN at once instead of waiting out the push interval (stage) or staying silent (dbt, maintenance)."""
+    url = Settings.from_env().kuma_push["lake"]
+    if url:
+        _push(url, status="down", msg=f"{context.dagster_run.job_name} failed")
+
+
+defs = Definitions(
+    assets=[staged_ais, staged_adsb, staged_gdelt, modeled, lake_maintenance],
+    asset_checks=checks,
+    jobs=[stage_job, dbt_job, maintenance_job],
+    schedules=[stage_schedule, dbt_schedule, maintenance_schedule],
+    resources={"dbt": DBT_RESOURCE},
+    sensors=[lake_heartbeat, lake_failure_alert],
+)

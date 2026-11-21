@@ -1,0 +1,40 @@
+# Env-driven, no secrets here. dbt writes only the build file (DBT_BUILD_PATH); the Dagster asset renames it into
+# place after `dbt build` passes. lake.* (Iceberg) is attached READ_ONLY: dbt never writes the catalog.
+vigie:
+  target: "{{ env_var('DBT_TARGET', 'prod') }}"
+  outputs:
+    prod:
+      type: duckdb
+      path: "{{ env_var('DBT_BUILD_PATH', '/data/lake/.build/modeled.duckdb') }}"
+      threads: 2
+      extensions: [httpfs, iceberg]
+      settings: {memory_limit: 1GB, threads: 2, TimeZone: UTC}
+      secrets:
+        - type: s3
+          name: lake
+          key_id: "{{ env_var('S3_ACCESS_KEY', '') }}"
+          secret: "{{ env_var('S3_SECRET_KEY', '') }}"
+          endpoint: "{{ env_var('S3_LAKE_ENDPOINT', '').split('://')[-1] }}"
+          region: "{{ env_var('S3_REGION', '') or 'eu-central' }}"
+          scope: "s3://{{ env_var('S3_LAKE_BUCKET', 'vigie--lake') }}"
+      attach:
+        # same options as vigie.lake.catalog.connect(); PURGE_REQUESTED per ADR 0002
+        - path: vigie
+          alias: lake
+          type: iceberg
+          read_only: true
+          options:
+            uri: "{{ env_var('CATALOG_URI', 'http://catalog:8181/catalog') }}"
+            authorization_type: none
+            access_delegation_mode: none
+            purge_requested: true
+    # tests: a local DuckDB file with a `staged` schema stands in for the Iceberg catalog
+    local:
+      type: duckdb
+      path: "{{ env_var('DBT_BUILD_PATH', 'target/modeled.duckdb') }}"
+      threads: 2
+      settings: {memory_limit: 1GB, threads: 2, TimeZone: UTC}
+      attach:
+        - path: "{{ env_var('DBT_SOURCE_PATH', 'src.duckdb') }}"
+          alias: lake
+          read_only: true
