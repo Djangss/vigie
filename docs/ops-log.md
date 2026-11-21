@@ -63,3 +63,26 @@ Goal: prove that a dead ingestor raises an alert and that recovery is visible.
   Details in `docs/volume-2026-11.md`, decision in `docs/decisions/0001-stream-processor-and-query-engine.md`.
 - Archive check over the whole run: 0 offset holes, 0.07 to 0.35 % duplicate offsets.
 - The AIS drill gap only shows at minute grain, so freshness checks in P2 must use minutes, not hours.
+
+## 2026-11-21 03:38 — Go-live: lakehouse (P2a)
+
+- `lake-daemon` and `lake-web` redeployed at 03:38 UTC with `lake_failure_alert`: a failed `stage_job`
+  or `dbt_job` run now pushes `status=down` to Kuma `vigie-lake` at once, with `msg=<job> failed`.
+- Backfill `cazmiwnz`: 105 hourly partitions (2026-11-16 18:00 to 2026-11-21 02:00), 105 SUCCESS in
+  77.4 min. Then `dbt_job` by hand: SUCCESS in 33 s. Counts, times and memory in `docs/lake-2026-11.md`.
+- Reconciliation: every hour balances (`raw_unique = staged + excluded_privacy + skipped_type`). The
+  totals in `docs/volume-2026-11.md` include objects up to the 18:30:35 flush of 2026-11-20 hour 18,
+  which is past their stated 18:00 end. Lake plus those objects equals them exactly.
+- `lake.staged.source_gap` holds the AIS drill gap 2026-11-16 21:12–21:20 and the ADS-B hours
+  2026-11-17 03, 05, 10 and 11 (00–59 each). It also holds 19 shorter ADS-B gaps from the adsb.lol
+  period (2026-11-16 22:35 to 2026-11-17 12:28) and the go-live start minutes (18:00–18:04 ADS-B,
+  18:00–18:05 AIS).
+- First `maintenance_job`, 2026-11-21 03:30 UTC: SUCCESS in 33 s. Nothing expired or deleted. Snapshots
+  per table: ais_position, ais_static and adsb_state 11 each (46 files kept), gdelt_event 12 (61),
+  stage_log 112 (450). source_gap has 1 file kept and 0 snapshots.
+- **Every `docker compose` command now needs `POSTGRES_PASSWORD` and `LAKEKEEPER_ENCRYPTION_KEY` in
+  `deploy/.env`**, even for services that don't use them. The compose file requires both.
+- `dim_vessel` flaps when two transponders share one MMSI. In the first hours, 90 MMSI had more than
+  one version. Count versions as flapping, not as identity changes.
+- **Catalog drill: not done.** `catalog` was stopped at 05:18:03 and started again at 05:18:29,
+  before the 05:20 tick. No run failed and Kuma stayed UP. The drill is still to run.
