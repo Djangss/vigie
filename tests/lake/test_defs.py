@@ -107,3 +107,9 @@ def test_warn_check_does_not_block_heartbeat(tick, kuma, monkeypatch):
     monkeypatch.setattr(d, "minute_gaps", lambda *a, **k: [(datetime(2026, 11, 20, 12, 12, tzinfo=UTC), datetime(2026, 11, 20, 12, 20, tzinfo=UTC))])
     tick("stage_job")
     assert kuma.call_count == 1
+
+
+def test_dbt_schedule_daily():
+    from vigie.lake.defs import dbt_schedule
+
+    assert (dbt_schedule.cron_schedule, dbt_schedule.execution_timezone, dbt_schedule.job_name) == ("0 2 * * *", "UTC", "dbt_job")

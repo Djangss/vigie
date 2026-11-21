@@ -1,0 +1,229 @@
+"""dbt modeled layer against a local DuckDB file standing in for lake.staged (target `local`, no network)."""
+
+import os
+import subprocess
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+duckdb = pytest.importorskip("duckdb")
+pytest.importorskip("dbt")
+
+from ops.regions_seed import seed_csv  # noqa: E402
+from vigie.config import load_regions  # noqa: E402
+from vigie.lake.stage import ensure_tables  # noqa: E402
+
+ROOT = Path(__file__).parents[2]
+DBT = ROOT / "dbt"
+T0 = datetime(2026, 11, 20, 12, tzinfo=UTC)
+
+COLUMNS = {
+    "dim_vessel": "vessel_sk mmsi imo name call_sign ship_type dim_a dim_b dim_c dim_d valid_from valid_to is_current",
+    "dim_aircraft": "aircraft_sk hex registration type_code description military valid_from valid_to is_current",
+    "fct_vessel_position": "mmsi event_time lat lon sog cog true_heading nav_status region ingest_hour",
+    "fct_aircraft_state": "hex event_time feed lat lon alt_baro_ft on_ground gs track squawk nic nac_p sil gva gps_ok_before region ingest_hour",
+    "fct_gdelt_event": "global_event_id event_time event_code event_root_code quad_class goldstein num_mentions avg_tone actor1_country actor2_country lat lon region source_url",
+    "dim_region": "region ais lat_min lon_min lat_max lon_max",
+}
+
+
+def t(minutes: int) -> datetime:
+    return T0 + timedelta(minutes=minutes)
+
+
+def _rows(con, table: str, rows: list[dict]) -> None:
+    for i, r in enumerate(rows):
+        r = {"ingest_hour": T0, "ingested_at": r.get("event_time", T0), "src_partition": 0, "src_offset": i, "region": "baltic", **r}
+        con.execute(f"INSERT INTO staged.{table} ({', '.join(r)}) VALUES ({', '.join('?' for _ in r)})", list(r.values()))
+
+
+SHIP = {"imo": 9000001, "call_sign": "CALL1", "ship_type": 70, "dim_a": 100, "dim_b": 20, "dim_c": 10, "dim_d": 10}
+
+
+def make_source(path: Path) -> None:
+    con = duckdb.connect(str(path))
+    con.execute("SET TimeZone = 'UTC'; CREATE SCHEMA staged")
+    ensure_tables(con, schema="staged", regions=load_regions(ROOT / "config/regions.yaml"))
+    _rows(con, "ais_static", [
+        # MMSI 1: name A, A, B -> 2 versions
+        {"mmsi": 1, "event_time": t(0), "name": "ALPHA", "destination": "RIGA", **SHIP},
+        {"mmsi": 1, "event_time": t(10), "name": "ALPHA", "destination": "RIGA", **SHIP},
+        {"mmsi": 1, "event_time": t(20), "name": "BRAVO", "destination": "RIGA", **SHIP},
+        # MMSI 2: only destination and draught change -> 1 version
+        {"mmsi": 2, "event_time": t(0), "name": "CHARLIE", "destination": "KIEL", "draught": 5.0, **SHIP},
+        {"mmsi": 2, "event_time": t(10), "name": "CHARLIE", "destination": "GDANSK", "draught": 7.5, **SHIP},
+        # MMSI 3: Class B StaticDataReport part A (name) / part B (call sign, type) alternating -> 1 version
+        {"mmsi": 3, "event_time": t(0), "name": "DELTA"},
+        {"mmsi": 3, "event_time": t(1), "call_sign": "CALL3", "ship_type": 37},
+        {"mmsi": 3, "event_time": t(2), "name": "DELTA"},
+        {"mmsi": 3, "event_time": t(3), "call_sign": "CALL3", "ship_type": 37},
+        # MMSI 4: no identity at all -> no version; NULL event_time row dropped
+        {"mmsi": 4, "event_time": t(0), "destination": "OSLO"},
+        {"mmsi": 1, "event_time": None, "name": "ZULU"},
+    ])
+    _rows(con, "ais_position", [
+        {"mmsi": 1, "event_time": t(0), "lat": 55.0, "lon": 15.0, "sog": 10.0},
+        {"mmsi": 1, "event_time": t(0), "lat": 55.0, "lon": 15.0, "sog": 10.0},  # same report from a re-read
+        {"mmsi": 1, "event_time": t(1), "lat": 55.1, "lon": 15.1, "sog": 10.0},
+    ])
+    ac = {"registration": "SE-ABC", "type_code": "A320", "description": "AIRBUS A-320", "military": False}
+    _rows(con, "adsb_state", [
+        # same state from two overlapping point circles and the mil feed -> one fact row
+        {"hex": "abc123", "event_time": t(0), "feed": "point", "flight": "SAS1", "lat": 55.0, "lon": 15.0, **ac},
+        {"hex": "abc123", "event_time": t(0), "feed": "point", "flight": "SAS1", "lat": 55.0, "lon": 15.0, **ac},
+        {"hex": "abc123", "event_time": t(0), "feed": "mil", "flight": "SAS1", "lat": 55.0, "lon": 15.0, **ac},
+        # only flight changes -> still 1 version
+        {"hex": "abc123", "event_time": t(2), "feed": "point", "flight": "SAS2", "lat": 55.2, "lon": 15.2, **ac},
+        # re-registration -> 2nd version
+        {"hex": "abc123", "event_time": t(4), "feed": "point", "flight": "SAS2", "lat": 55.3, "lon": 15.3, **{**ac, "registration": "SE-XYZ"}},
+        # no identity: military false and nothing else -> ignored
+        {"hex": "def456", "event_time": t(0), "feed": "point", "military": False, "lat": 55.0, "lon": 15.0},
+    ])
+    _rows(con, "gdelt_event", [
+        {"global_event_id": 10, "event_time": t(0), "event_code": "190", "lat": 55.0, "lon": 15.0},
+        {"global_event_id": 10, "event_time": t(0), "event_code": "190", "lat": 55.0, "lon": 15.0},  # republished
+        {"global_event_id": 11, "event_time": t(15), "event_code": "042", "lat": 55.0, "lon": 15.0},
+    ])
+    con.close()
+
+
+def env_for(tmp: Path) -> dict[str, str]:
+    return {**os.environ, "DBT_TARGET": "local", "DBT_SOURCE_PATH": str(tmp / "src.duckdb"),
+            "DBT_BUILD_PATH": str(tmp / ".build" / "modeled.duckdb"), "DBT_TARGET_PATH": str(tmp / "target"),
+            "DBT_LOG_PATH": str(tmp / "logs"), "DBT_SEND_ANONYMOUS_USAGE_STATS": "false"}
+
+
+def dbt(tmp: Path, *args: str) -> subprocess.CompletedProcess:
+    exe = Path(sys.executable).parent / "dbt"
+    return subprocess.run([str(exe), *args, "--project-dir", str(DBT), "--profiles-dir", str(DBT)],
+                          env=env_for(tmp), capture_output=True, text=True)
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("dbt")
+    make_source(tmp / "src.duckdb")
+    (tmp / ".build").mkdir()
+    r = dbt(tmp, "build")
+    assert r.returncode == 0, r.stdout[-4000:]
+    return tmp, r
+
+
+@pytest.fixture(scope="module")
+def db(built):
+    con = duckdb.connect(str(built[0] / ".build" / "modeled.duckdb"), read_only=True)
+    con.execute("SET TimeZone = 'UTC'")
+    yield con
+    con.close()
+
+
+def test_build_runs_tests(built):
+    out = built[1].stdout
+    assert "scd2_no_overlap" in out and "unique_dim_vessel_vessel_sk" in out
+
+
+def test_interfaces(db):
+    for model, cols in COLUMNS.items():
+        got = [r[0] for r in db.execute(f"DESCRIBE {model}").fetchall()]
+        assert got == cols.split(), model
+
+
+def test_dim_vessel_scd2(db):
+    rows = db.execute("SELECT name, valid_from, valid_to, is_current FROM dim_vessel WHERE mmsi = 1 ORDER BY valid_from").fetchall()
+    assert rows == [("ALPHA", t(0), t(20), False), ("BRAVO", t(20), None, True)]
+
+
+def test_dim_vessel_sk(db):
+    sk = db.execute("SELECT vessel_sk FROM dim_vessel WHERE mmsi = 1 AND name = 'ALPHA'").fetchone()[0]
+    assert sk == db.execute("SELECT md5('1' || ?::TIMESTAMPTZ::VARCHAR)", [t(0)]).fetchone()[0]
+
+
+def test_dim_vessel_ignores_destination_change(db):
+    assert db.execute("SELECT count(*), bool_and(is_current) FROM dim_vessel WHERE mmsi = 2").fetchone() == (1, True)
+
+
+def test_dim_vessel_merges_partial_reports(db):
+    assert db.execute("SELECT name, call_sign, ship_type, valid_from FROM dim_vessel WHERE mmsi = 3").fetchall() == [
+        ("DELTA", "CALL3", 37, t(0))]
+
+
+def test_dim_vessel_skips_identityless(db):
+    assert db.execute("SELECT count(*) FROM dim_vessel WHERE mmsi = 4").fetchone()[0] == 0
+
+
+def test_dim_aircraft_no_ownop(db):
+    cols = [r[0].lower() for r in db.execute("DESCRIBE dim_aircraft").fetchall()]
+    assert "ownop" not in cols and "own_op" not in cols
+
+
+def test_dim_aircraft_scd2(db):
+    rows = db.execute("SELECT registration, valid_from, valid_to FROM dim_aircraft ORDER BY valid_from").fetchall()
+    assert rows == [("SE-ABC", t(0), t(4)), ("SE-XYZ", t(4), None)]
+
+
+def test_facts_dedupe(db):
+    assert db.execute("SELECT count(*) FROM fct_vessel_position").fetchone()[0] == 2
+    assert db.execute("SELECT feed FROM fct_aircraft_state WHERE hex = 'abc123' AND event_time = ?", [t(0)]).fetchall() == [("mil",)]
+    assert db.execute("SELECT count(*) FROM fct_aircraft_state").fetchone()[0] == 4
+    assert db.execute("SELECT count(*) FROM fct_gdelt_event").fetchone()[0] == 2
+
+
+def test_dim_region_seed(db):
+    assert db.execute("SELECT count(*) FROM dim_region").fetchone()[0] == len(load_regions(ROOT / "config/regions.yaml"))
+    assert (DBT / "seeds/dim_region.csv").read_text() == seed_csv(ROOT / "config/regions.yaml")
+
+
+def test_scd2_no_overlap(tmp_path):
+    tmp = tmp_path
+    make_source(tmp / "src.duckdb")
+    (tmp / ".build").mkdir()
+    assert dbt(tmp, "build").returncode == 0
+    con = duckdb.connect(str(tmp / ".build" / "modeled.duckdb"))
+    try:  # reopen the first version of MMSI 1: it now overlaps the current one
+        con.execute("UPDATE dim_vessel SET valid_to = NULL, is_current = true WHERE mmsi = 1 AND name = 'ALPHA'")
+        con.execute("CHECKPOINT")
+    finally:
+        con.close()
+    r = dbt(tmp, "test", "--select", "scd2_no_overlap")
+    assert r.returncode != 0 and "FAIL" in r.stdout, r.stdout[-2000:]
+
+
+def test_source_untouched(tmp_path):
+    """The source is attached read-only (as lake.* is in prod): a build leaves it exactly as it was."""
+    make_source(tmp_path / "src.duckdb")
+    (tmp_path / ".build").mkdir()
+
+    def snapshot():
+        con = duckdb.connect(str(tmp_path / "src.duckdb"), read_only=True)
+        try:
+            return {t: con.execute(f"SELECT count(*) FROM staged.{t}").fetchone()[0] for (t,) in con.execute(
+                "SELECT table_name FROM information_schema.tables ORDER BY 1").fetchall()}
+        finally:
+            con.close()
+    before = snapshot()
+    assert dbt(tmp_path, "build").returncode == 0
+    assert snapshot() == before
+
+
+def test_dagster_swaps_file_only_on_success(tmp_path, monkeypatch):
+    pytest.importorskip("dagster")
+    from dagster import materialize
+
+    from vigie.lake.defs import DBT_RESOURCE, modeled
+
+    make_source(tmp_path / "src.duckdb")
+    for k in ("DBT_TARGET", "DBT_SOURCE_PATH", "DBT_BUILD_PATH", "DBT_LOG_PATH"):
+        monkeypatch.setenv(k, env_for(tmp_path)[k])
+    final = tmp_path / "modeled.duckdb"
+
+    assert materialize([modeled], resources={"dbt": DBT_RESOURCE}).success
+    assert final.exists() and not (tmp_path / ".build" / "modeled.duckdb").exists()
+    before = final.read_bytes()
+
+    con = duckdb.connect(str(tmp_path / "src.duckdb"))
+    con.execute("DROP TABLE staged.gdelt_event")  # next build fails
+    con.close()
+    assert not materialize([modeled], resources={"dbt": DBT_RESOURCE}, raise_on_error=False).success
+    assert final.read_bytes() == before

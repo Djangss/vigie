@@ -118,6 +118,7 @@ services:
       - ./dagster.yaml:/opt/dagster/dagster.yaml:ro
       - ./workspace.yaml:/opt/dagster/workspace.yaml:ro
       - dagster:/opt/dagster/storage
+      - lake-data:/data/lake  # modeled.duckdb (dbt builds in .build/, then renames into place)
     mem_limit: 2g  # runs are daemon subprocesses: this covers them
     restart: unless-stopped
     logging: {driver: json-file, options: {max-size: 20m, max-file: "3"}}
@@ -127,6 +128,10 @@ services:
     <<: *dagster
     entrypoint: ["/app/.venv/bin/dagster-webserver", "-h", "0.0.0.0", "-p", "3000", "-w", "/opt/dagster/workspace.yaml"]
     ports: ["127.0.0.1:3000:3000"]
+    volumes:  # no lake-data: runs execute in lake-daemon only
+      - ./dagster.yaml:/opt/dagster/dagster.yaml:ro
+      - ./workspace.yaml:/opt/dagster/workspace.yaml:ro
+      - dagster:/opt/dagster/storage
     mem_limit: 512m
 
 configs:
@@ -138,3 +143,4 @@ volumes:
   state:
   catalog-db:
   dagster:
+  lake-data:

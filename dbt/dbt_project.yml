@@ -1,0 +1,14 @@
+name: vigie
+version: "1.0"
+config-version: 2
+profile: vigie
+flags:
+  send_anonymous_usage_stats: false
+# tables only: a view would bake in the build file's catalog and break after the rename into place
+models:
+  vigie:
+    +materialized: table
+seeds:
+  vigie:
+    dim_region:
+      +column_types: {region: varchar, ais: boolean, lat_min: double, lon_min: double, lat_max: double, lon_max: double}

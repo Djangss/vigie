@@ -1,7 +1,11 @@
-"""Dagster code location: hourly staging (trailing re-stage), daily maintenance, Kuma heartbeat on run success."""
+"""Dagster code location: hourly staging (trailing re-stage), daily dbt modeled layer, daily maintenance,
+Kuma heartbeat on run success."""
 
 import logging
+import os
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 from dagster import (
@@ -27,6 +31,7 @@ from dagster import (
     run_status_sensor,
     schedule,
 )
+from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
 
 from vigie.config import Settings
 from vigie.lake.catalog import connect, ensure_namespaces
@@ -109,6 +114,34 @@ def stage_schedule(context: ScheduleEvaluationContext):
         yield RunRequest(run_key=key, partition_key=key)  # run_key dedupe is per tick
 
 
+DBT_PROJECT = DbtProject(project_dir=Path(__file__).parents[3] / "dbt")
+if not DBT_PROJECT.manifest_path.exists():  # the image parses at build time; a fresh checkout parses here
+    DBT_PROJECT.preparer.prepare(DBT_PROJECT)
+DBT_RESOURCE = DbtCliResource(project_dir=DBT_PROJECT, profiles_dir=str(DBT_PROJECT.project_dir),
+                              dbt_executable=str(Path(sys.executable).parent / "dbt"))  # venv not on PATH in the image
+
+
+@dbt_assets(manifest=DBT_PROJECT.manifest_path, project=DBT_PROJECT)
+def modeled(context: AssetExecutionContext, dbt: DbtCliResource):
+    """Build into DBT_BUILD_PATH, then rename into its parent's parent: readers only ever see a fully tested file."""
+    build = Path(os.environ.get("DBT_BUILD_PATH", "/data/lake/.build/modeled.duckdb"))
+    final = build.parent.parent / build.name
+    if context.is_subset:  # a partial build would replace the whole file with a few models
+        raise ValueError("the modeled layer builds all models at once: materialize every dbt asset")
+    build.parent.mkdir(parents=True, exist_ok=True)
+    for f in (build, Path(f"{build}.wal")):
+        f.unlink(missing_ok=True)
+    yield from dbt.cli(["build"], context=context).stream()  # raises on any failed model or test: no rename
+    if Path(f"{build}.wal").exists():
+        raise RuntimeError(f"{build}.wal left after dbt build: not renaming an unflushed file")
+    os.replace(build, final)
+
+
+dbt_job = define_asset_job("dbt_job", selection=[modeled], executor_def=in_process_executor)
+dbt_schedule = ScheduleDefinition(job=dbt_job, cron_schedule="0 2 * * *", execution_timezone="UTC",
+                                  default_status=DefaultScheduleStatus.RUNNING)
+
+
 class MaintenanceConfig(Config):
     dry_run: bool = False
 
@@ -142,9 +175,10 @@ def lake_heartbeat(context) -> None:
 
 
 defs = Definitions(
-    assets=[staged_ais, staged_adsb, staged_gdelt, lake_maintenance],
+    assets=[staged_ais, staged_adsb, staged_gdelt, modeled, lake_maintenance],
     asset_checks=checks,
-    jobs=[stage_job, maintenance_job],
-    schedules=[stage_schedule, maintenance_schedule],
+    jobs=[stage_job, dbt_job, maintenance_job],
+    schedules=[stage_schedule, dbt_schedule, maintenance_schedule],
+    resources={"dbt": DBT_RESOURCE},
     sensors=[lake_heartbeat],
 )

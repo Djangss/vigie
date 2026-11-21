@@ -1,0 +1,10 @@
+version: 2
+sources:
+  - name: staged
+    database: lake  # Iceberg catalog in prod, a local file in tests (profiles.yml target `local`)
+    schema: staged
+    tables:
+      - name: ais_position
+      - name: ais_static
+      - name: adsb_state
+      - name: gdelt_event

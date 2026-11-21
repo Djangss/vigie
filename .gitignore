@@ -4,3 +4,5 @@ __pycache__/
 *.parquet
 .superpowers/
 .pytest_cache/
+dbt/target/
+dbt/logs/

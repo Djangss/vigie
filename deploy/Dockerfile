@@ -13,3 +13,6 @@ ENTRYPOINT ["/app/.venv/bin/python", "-m", "vigie"]
 FROM vigie AS lake
 RUN uv sync --frozen --no-dev --group lake \
  && .venv/bin/python -c "import duckdb; [duckdb.install_extension(e) for e in ('httpfs', 'iceberg')]"
+# dbt project + manifest for dagster-dbt (parse needs no catalog: target `local`)
+COPY dbt ./dbt
+RUN DBT_TARGET=local .venv/bin/dbt parse --project-dir dbt --profiles-dir dbt
