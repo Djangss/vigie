@@ -181,8 +181,8 @@ def test_scd2_no_overlap(tmp_path):
     (tmp / ".build").mkdir()
     assert dbt(tmp, "build").returncode == 0
     con = duckdb.connect(str(tmp / ".build" / "modeled.duckdb"))
-    try:  # reopen the first version of MMSI 1: it now overlaps the current one
-        con.execute("UPDATE dim_vessel SET valid_to = NULL, is_current = true WHERE mmsi = 1 AND name = 'ALPHA'")
+    try:  # stretch the closed first version of MMSI 1 past the second's start: overlap, still one current
+        con.execute("UPDATE dim_vessel SET valid_to = ? WHERE mmsi = 1 AND name = 'ALPHA'", [t(30)])
         con.execute("CHECKPOINT")
     finally:
         con.close()
