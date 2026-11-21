@@ -1,6 +1,7 @@
 """dbt modeled layer against a local DuckDB file standing in for lake.staged (target `local`, no network)."""
 
 import os
+import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
@@ -226,4 +227,32 @@ def test_dagster_swaps_file_only_on_success(tmp_path, monkeypatch):
     con.execute("DROP TABLE staged.gdelt_event")  # next build fails
     con.close()
     assert not materialize([modeled], resources={"dbt": DBT_RESOURCE}, raise_on_error=False).success
+    assert final.read_bytes() == before
+
+
+def test_dagster_failed_dbt_test_keeps_previous_file(tmp_path, monkeypatch):
+    """A failing dbt test (models all build) raises too, and the previous modeled file stays."""
+    pytest.importorskip("dagster")
+    from dagster import materialize
+    from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
+
+    from vigie.lake.defs import DBT_RESOURCE, build_modeled, modeled
+
+    make_source(tmp_path / "src.duckdb")
+    for k in ("DBT_TARGET", "DBT_SOURCE_PATH", "DBT_BUILD_PATH", "DBT_LOG_PATH"):
+        monkeypatch.setenv(k, env_for(tmp_path)[k])
+    final = tmp_path / "modeled.duckdb"
+    assert materialize([modeled], resources={"dbt": DBT_RESOURCE}).success
+    before = final.read_bytes()
+
+    proj = tmp_path / "proj"  # same project plus a singular test that fails on any vessel row
+    shutil.copytree(DBT, proj, ignore=shutil.ignore_patterns("target", "logs"))
+    (proj / "tests" / "always_fails.sql").write_text("select * from {{ ref('dim_vessel') }}\n")
+    project = DbtProject(project_dir=proj)
+    project.preparer.prepare(project)
+    asset = dbt_assets(manifest=project.manifest_path, project=project, name="modeled")(build_modeled)
+    bad = DbtCliResource(project_dir=project, profiles_dir=str(proj), dbt_executable=DBT_RESOURCE.dbt_executable)
+    res = materialize([asset], resources={"dbt": bad}, raise_on_error=False)
+    assert not res.success
+    assert any("always_fails" in str(e.event_specific_data) for e in res.all_events if e.event_type_value == "STEP_FAILURE")
     assert final.read_bytes() == before

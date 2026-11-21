@@ -6,6 +6,7 @@ import os
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 from dagster import (
@@ -28,6 +29,7 @@ from dagster import (
     asset_check,
     define_asset_job,
     in_process_executor,
+    run_failure_sensor,
     run_status_sensor,
     schedule,
 )
@@ -121,8 +123,7 @@ DBT_RESOURCE = DbtCliResource(project_dir=DBT_PROJECT, profiles_dir=str(DBT_PROJ
                               dbt_executable=str(Path(sys.executable).parent / "dbt"))  # venv not on PATH in the image
 
 
-@dbt_assets(manifest=DBT_PROJECT.manifest_path, project=DBT_PROJECT)
-def modeled(context: AssetExecutionContext, dbt: DbtCliResource):
+def build_modeled(context: AssetExecutionContext, dbt: DbtCliResource):
     """Build into DBT_BUILD_PATH, then rename into its parent's parent: readers only ever see a fully tested file."""
     build = Path(os.environ.get("DBT_BUILD_PATH", "/data/lake/.build/modeled.duckdb"))
     final = build.parent.parent / build.name
@@ -135,6 +136,9 @@ def modeled(context: AssetExecutionContext, dbt: DbtCliResource):
     if Path(f"{build}.wal").exists():
         raise RuntimeError(f"{build}.wal left after dbt build: not renaming an unflushed file")
     os.replace(build, final)
+
+
+modeled = dbt_assets(manifest=DBT_PROJECT.manifest_path, project=DBT_PROJECT, name="modeled")(build_modeled)
 
 
 dbt_job = define_asset_job("dbt_job", selection=[modeled], executor_def=in_process_executor)
@@ -168,10 +172,33 @@ def lake_heartbeat(context) -> None:
     if failed:
         log.warning("lake heartbeat withheld: stage_job run %s failed recently", failed[0].dagster_run.run_id)
         return
+    # a stale modeled layer keeps Kuma down until the next dbt_job success
+    last_dbt = context.instance.get_run_records(RunsFilter(
+        job_name=dbt_job.name, statuses=[DagsterRunStatus.SUCCESS, DagsterRunStatus.FAILURE]), limit=1)
+    if last_dbt and last_dbt[0].dagster_run.status == DagsterRunStatus.FAILURE:
+        log.warning("lake heartbeat withheld: latest dbt_job run %s failed", last_dbt[0].dagster_run.run_id)
+        return
+    _push(url)
+
+
+def _push(url: str, **params: str) -> None:
+    """GET the Kuma push URL, `params` replacing its query keys of the same name. Errors are logged, never raised."""
+    if params:
+        u = urlsplit(url)
+        q = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k not in params]
+        url = urlunsplit(u._replace(query=urlencode(q + list(params.items()))))
     try:
         httpx.get(url, timeout=10).raise_for_status()
     except httpx.HTTPError as e:  # never the URL: it carries the push token
-        log.warning("lake heartbeat push failed: %s %s", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
+        log.warning("lake push failed: %s %s", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
+
+
+@run_failure_sensor(monitored_jobs=[dbt_job], default_status=DefaultSensorStatus.RUNNING)
+def dbt_failure_alert(context) -> None:
+    """A failed build keeps yesterday's modeled file: say so on the lake monitor instead of staying silent."""
+    url = Settings.from_env().kuma_push["lake"]
+    if url:
+        _push(url, status="down", msg="dbt_job failed")
 
 
 defs = Definitions(
@@ -180,5 +207,5 @@ defs = Definitions(
     jobs=[stage_job, dbt_job, maintenance_job],
     schedules=[stage_schedule, dbt_schedule, maintenance_schedule],
     resources={"dbt": DBT_RESOURCE},
-    sensors=[lake_heartbeat],
+    sensors=[lake_heartbeat, dbt_failure_alert],
 )

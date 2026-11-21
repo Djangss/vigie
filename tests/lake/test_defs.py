@@ -1,4 +1,6 @@
+import os
 from datetime import UTC, datetime
+from pathlib import Path
 
 import httpx
 import pytest
@@ -8,7 +10,7 @@ pytest.importorskip("dagster")  # lake group only
 
 from dagster import DagsterInstance, Definitions, build_schedule_context, build_sensor_context
 
-from vigie.lake.defs import defs, lake_heartbeat, stage_schedule
+from vigie.lake.defs import dbt_failure_alert, defs, lake_heartbeat, stage_schedule
 
 URL = "https://kuma.example/api/push/x"
 
@@ -25,7 +27,8 @@ def test_schedule_trailing_window():
 
 
 @pytest.fixture
-def tick(monkeypatch):
+def tick(monkeypatch, tmp_path):
+    monkeypatch.setenv("DBT_BUILD_PATH", str(tmp_path / ".build" / "modeled.duckdb"))
     import vigie.lake.defs as d
 
     class Con:
@@ -44,24 +47,41 @@ def tick(monkeypatch):
     inst = DagsterInstance.ephemeral()
     state = {"cursor": lake_heartbeat.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo)).cursor}
 
+    alert = {"cursor": dbt_failure_alert.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo)).cursor}
+
     def run(job_name, fail=False):
         def stage(*a, **k):
             if fail:
                 raise RuntimeError("boom")
             return {"t": 1}
         monkeypatch.setattr(d, "stage_hour", stage)
+
+        def dbt_cli(self, args, **k):  # no real dbt: fail, or leave a build file for the rename
+            class Inv:
+                def stream(self):
+                    if fail:
+                        raise RuntimeError("dbt build failed")
+                    Path(os.environ["DBT_BUILD_PATH"]).write_bytes(b"x")
+                    yield from ()
+            return Inv()
+        monkeypatch.setattr(d.DbtCliResource, "cli", dbt_cli)
         kw = {"partition_key": "2026-11-20-12:00"} if job_name == "stage_job" else {}
         repo.get_job(job_name).execute_in_process(instance=inst, raise_on_error=False, **kw)
         state["cursor"] = lake_heartbeat.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo, cursor=state["cursor"])).cursor
+        alert["cursor"] = dbt_failure_alert.evaluate_tick(build_sensor_context(instance=inst, repository_def=repo, cursor=alert["cursor"])).cursor
     return run
 
 
 @pytest.fixture
 def kuma(monkeypatch):
     """Route for the push URL; every other request fails the test (assert_all_mocked)."""
-    monkeypatch.setenv("KUMA_PUSH_LAKE", URL)
+    monkeypatch.setenv("KUMA_PUSH_LAKE", URL + "?status=up&msg=OK&ping=")
     with respx.mock(assert_all_called=False) as m:
         yield m.get(URL).mock(return_value=httpx.Response(200))
+
+
+def pushes(kuma):
+    return [dict(c.request.url.params) for c in kuma.calls]
 
 
 def test_heartbeat_on_success(tick, kuma):
@@ -113,3 +133,37 @@ def test_dbt_schedule_daily():
     from vigie.lake.defs import dbt_schedule
 
     assert (dbt_schedule.cron_schedule, dbt_schedule.execution_timezone, dbt_schedule.job_name) == ("0 2 * * *", "UTC", "dbt_job")
+
+
+def test_dbt_failure_pushes_down(tick, kuma):
+    tick("dbt_job", fail=True)
+    assert pushes(kuma) == [{"status": "down", "msg": "dbt_job failed", "ping": ""}]
+
+
+def test_dbt_success_pushes_nothing(tick, kuma):
+    tick("dbt_job")
+    assert kuma.call_count == 0
+
+
+def test_heartbeat_withheld_after_dbt_failure(tick, kuma):
+    tick("dbt_job", fail=True)
+    tick("stage_job")
+    assert [p["status"] for p in pushes(kuma)] == ["down"]
+
+
+def test_heartbeat_resumes_after_dbt_success(tick, kuma):
+    tick("dbt_job", fail=True)
+    tick("dbt_job")
+    tick("stage_job")
+    assert [p["status"] for p in pushes(kuma)] == ["down", "up"]
+
+
+def test_heartbeat_unaffected_without_dbt_runs(tick, kuma):
+    tick("stage_job")
+    assert [p["status"] for p in pushes(kuma)] == ["up"]
+
+
+def test_dbt_failure_push_error_does_not_raise(tick, kuma):
+    kuma.mock(side_effect=httpx.ConnectError("refused"))
+    tick("dbt_job", fail=True)
+    assert kuma.call_count == 1
