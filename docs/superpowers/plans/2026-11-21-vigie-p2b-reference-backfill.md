@@ -208,19 +208,31 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
 - `iter_points(trace: dict) -> Iterator[dict]` yields history payloads in the invariant shape.
   - It uses the readsb trace format: top-level `icao, r, t, desc, dbFlags, timestamp`. Each point is `[dt_s, lat, lon, alt_baro|"ground", gs, track, flags, vrate, details|null, src_type, alt_geom, ...]`, and `details` holds `flight, squawk, category, nic, nac_p, sil, gva, nic_baro`.
   - Confirm the format on one real file in Step 1, before you write code. If it differs, the real file wins: update this list in the plan in the same commit.
+  - **Confirmed by the 2026-11-24 spike** (readsb 3.16.15, members `./traces/<xx>/trace_full_<icao>.json`, gzip):
+    - Every point has 14 fields: `[dt_s, lat, lon, alt_baro|"ground"|null, gs, track, flags, vrate, details|null, src_type, alt_geom, geom_rate, ias, roll]`. All ~238M points across the 3 releases have this length.
+    - `details` is null on about 75 % of points, so carrying it forward matters. When present, it holds the 8 keys listed above plus about 30 others (`type`, `rc`, `nav_*`, `emergency` ...). The converter ignores the extras.
+    - Top-level keys: `icao, r, t, desc, dbFlags, ownOp, year, noRegData, version, timestamp, trace`. `ownOp` is on about half the traces, and the converter drops it. `dbFlags` is missing on about 16 % of traces, so it defaults to 0.
+    - `alt_baro` is null on 0.06 % of points (staging casts it to NULL).
+    - Release `v2026.11.16-…` covers 2026-11-16 00:00 to 2026-11-17 00:00 and holds the 23:00 gap hour. `v2026.11.17-…` holds 00:00 to 11:00.
+    - Release choice: **`prod-0`**. On 2026-11-16, `staging-0` has 27,958 traces against 68,052 for `prod-0`. Its Baltic aircraft are a strict subset (0 only in staging, 1,413 only in prod). Per-minute coverage is identical where both have the aircraft, except for 1 aircraft, and it holds 1 truncated gzip member (`trace_full_c080dc.json`).
+    - `flags` (`p[6]`), from readsb `README-json.md`: `&1` means no position in the 20 s before this point (the point is real, so keep it). `&2` means a new leg starts. `&4` means vrate is geometric. `&8` means `p[3]` is **geometric** altitude, not baro. Set it on about 80k points per day (flags 8 and 12).
+    - So when `flags & 8` is set and `p[3] != "ground"`, `iter_points` sets `alt_baro` to None and never puts geometric altitude in it. When `alt_geom` (`p[10]`) is null, it takes `p[3]`. Uploads are write-once, so fix this before Step 4.
+    - `iter_traces` must skip and count a member that fails to decompress, not crash. One full streaming pass takes about 285 s per release on THOR.
 - `keep(payload, regions) -> bool`. It keeps a point that is inside any `adsb_points` circle (haversine, radius in nm), or a point with `dbFlags & 1` (military, global like the live `/v2/mil` feed).
 - `downsample`: one point per `(hex, 60 s bucket)`, the first one in the bucket. This matches the live mil poll cadence.
 - Output: `write_hours(points, out_dir) -> list[Path]`. It writes one zstd Parquet per hour at `<out>/history.adsb/dt=YYYY-MM-DD/hour=HH/adsblol-<release>.parquet`, with the archive schema and the invariant offsets. The name is deterministic, so a re-upload is refused by `put_once`.
 - It never writes `ownOp`. A trace that has it simply drops it.
 
-- [ ] **Step 1: Spike.**
+- [x] **Step 1: Spike.**
   - Download `v2026.11.16-…-prod-0` and `v2026.11.17-…-prod-0` (about 3.5 GB each) on THOR and stream them.
   - Print the keys of one `trace_full_*.json` and its first 3 points.
   - For each release, print the min and max point time, and confirm which release holds 2026-11-16 23:00.
   - For 20 aircraft seen in the Baltic circle, compare the point counts in `prod-0` and `staging-0`. If `staging-0` adds receivers that `prod-0` lacks, choose the release from the numbers, not from the name, and record the choice in the plan.
   - Record the confirmed point layout in the plan's Interfaces above, and build the fixture from it with 2 aircraft: one civil inside the Baltic circle with a null details point and a `"ground"` point, and one with `dbFlags` 8.
 - [ ] **Step 2: Failing tests:**
-  - `test_details_carried_forward`
+  - `test_details_carried_forward`: this includes a trace whose first points have null details, as real traces do. Expected: null fields, no error.
+  - `test_geometric_alt_flag`: a point with `flags & 8` gives `alt_baro` None.
+  - `test_corrupt_member_skipped`: a truncated gzip member is counted and skipped, and the next member is still read.
   - `test_ground_altitude_kept`
   - `test_keep_circle_and_mil`: one point outside every circle without the mil flag is dropped, and one military point is kept anywhere.
   - `test_downsample_60s`
@@ -229,7 +241,14 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
   - `test_window_half_open`: a point at `--end` is excluded.
   - `test_two_releases_no_offset_overlap`: two releases whose traces overlap midnight give disjoint `(partition, offset)` keys, and each point lands in exactly one release's output (its own UTC day).
 - [ ] **Step 3:** Run them. Expected: FAIL. Then implement them and make them pass. Run the full suite.
-- [ ] **Step 4:** Run the converter for both release days over the gap window.
+- [x] **Step 4:** Run the converter for both release days over the gap window.
+  - **Result (2026-11-24, THOR, `prod-0`, `--tar-glob`):**
+    - 13 hourly files: 2026-11-16 23 and 2026-11-17 00 through 11. 0 unreadable members.
+    - 433,725 rows, 6,273 distinct aircraft, 25.0 MB.
+    - Per hour: 24,848 to 45,222 rows, 1,105 to 1,912 aircraft, 4,521 to 10,000 mil rows.
+    - Offsets are contiguous within each release: 0 to 28,262 for 11.16 and 0 to 405,461 for 11.17.
+    - Wall time: 257 s for 11.16 and 391 s for 11.17, run in parallel.
+    - The tarballs were deleted afterwards.
   - Record the rows per hour, the distinct aircraft, the output size, and the wall time.
   - Delete the downloaded tarballs afterwards.
   - Expected: 13 hourly files (2026-11-16 23 through 2026-11-17 11). If an hour has 0 rows, stop: the footprint filter is wrong.
