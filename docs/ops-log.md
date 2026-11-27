@@ -142,18 +142,19 @@ Goal: prove that a lake failure raises an alert at once and that staging recover
 | Step | When (UTC) | Result |
 |---|---|---|
 | Converter on THOR (`ops/adsblol_history.py --tar-glob`, both releases in parallel) | 2026-11-24 | 13 files, 433,725 rows, 25.0 MB; 257 s (11.16) and 391 s (11.17) |
-| Upload (`vigie.lake.upload_history`, one-off `lake` tools container) | 2026-11-24 | 13 objects under `vigie--raw/history.adsb/` |
+| Upload (`vigie.lake.upload_history`, one-off `lake` tools container) | 2026-11-24 | 13 objects under `vigie--raw/history.adsb/`. Rerun on 2026-11-27: `uploaded 0, already present 13` |
 | Dagster backfill `tvzzfitu` of `history_job`, 27 partitions | 14:50:05 to 14:54:58 | 27 SUCCESS, 3 to 10 s each, `reconciles` passed |
 | Manual `dbt_job` | 14:56:01 | FAILURE after 217 s: OOM at the 2 GiB lake-daemon limit |
 | lake-daemon raised to 3 GiB, `up -d --build lake-daemon lake-web` | 2026-11-24 | scheduled `dbt_job` SUCCESS from 2026-11-25 02:00 (127 to 159 s) |
 
 Rerun procedure for another window (for example a pre-launch baseline):
-1. On THOR: `uv run python ops/adsblol_history.py --start <ISO>Z --end <ISO>Z --out ~/vigie-history/out` (see the
-   script's docstring for `--tar-glob`). Delete the tarballs afterwards.
+1. On THOR, once per release day: `uv run python ops/adsblol_history.py --release <tag> --start <ISO>Z --end <ISO>Z --out ~/vigie-history/out`
+   (see the script's docstring for `--tar-glob`). Delete the tarballs afterwards.
 2. `scp -r ~/vigie-history/out ubuntu@vigie-node:/home/ubuntu/history-in`, then check on the node that
    `find /home/ubuntu/history-in -name '*.parquet'` paths start with `history.adsb/dt=`.
 3. `docker compose -f deploy/compose.yaml --profile tools run --rm -v /home/ubuntu/history-in:/in:ro lake -m vigie.lake.upload_history /in`.
    It prints `uploaded N, already present M`. Write-once: a rerun uploads nothing. Then `rm -r /home/ubuntu/history-in`.
 4. Launch a Dagster backfill of `history_job` over the window's hourly partitions.
-5. Extend `dbt/seeds/adsb_history_window.csv` to cover the new window (inside it, dbt reads history only), then
-   run `dbt_job` by hand.
+5. Add a row for the new window to `dbt/seeds/adsb_history_window.csv` (the macro accepts several rows; inside a
+   window dbt reads history only, so never cover hours where live data is better). Rsync, then
+   `up -d --build lake-daemon lake-web` (the image copies `dbt/`), then run `dbt_job` by hand.

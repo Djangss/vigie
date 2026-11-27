@@ -34,7 +34,7 @@ Other inputs:
 
 ## Global Constraints
 
-- Node limits are unchanged: `lake-daemon` 2g, DuckDB `memory_limit='1GB'`, `threads=2`. The converter and Terraform run on THOR, never on the node.
+- Node limits are unchanged: `lake-daemon` 2g (**deviation, 2026-11-24: raised to 3g after `dbt_job` was OOM-killed at 2g with the history union; needs the owner's OK**), DuckDB `memory_limit='1GB'`, `threads=2`. The converter and Terraform run on THOR, never on the node.
 - Cost cap: about €12/month. Today it is €6.49. P2b adds about 0.1 GB of objects, so it costs nothing extra.
 - Raw stays immutable. No existing object in `vigie--raw` is ever modified or deleted.
   - New objects are allowed only under the new prefixes `reference/` and `history.adsb/`.
