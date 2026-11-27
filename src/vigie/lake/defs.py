@@ -110,7 +110,7 @@ def _checks(a, topic: str, balance_only: bool = False):
 checks = [c for a, t in ((staged_ais, "raw.ais"), (staged_adsb, "raw.adsb"), (staged_gdelt, "raw.gdelt")) for c in _checks(a, t)]
 checks += _checks(staged_adsb_history, "history.adsb", balance_only=True)
 
-# in-process: one DuckDB at a time in the 2g daemon container, and no concurrent Iceberg commits within a run
+# in-process: one DuckDB at a time in the 3g daemon container, and no concurrent Iceberg commits within a run
 stage_job = define_asset_job("stage_job", selection=[staged_ais, staged_adsb, staged_gdelt],
                              partitions_def=HOURLY, executor_def=in_process_executor)
 history_job = define_asset_job("history_job", selection=[staged_adsb_history], partitions_def=HOURLY,

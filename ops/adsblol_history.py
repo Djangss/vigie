@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import zlib
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -142,7 +143,7 @@ def iter_traces(tar_glob: str, bad: list[str] | None = None) -> Iterator[dict]:
                 raw = tar.extractfile(m).read()
                 try:
                     yield json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
-                except (EOFError, OSError, ValueError):  # truncated gzip seen in staging-0 (spike 2026-11-24)
+                except (EOFError, OSError, ValueError, zlib.error):  # truncated gzip seen in staging-0 (spike 2026-11-24)
                     if bad is not None:
                         bad.append(m.name)
 

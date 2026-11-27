@@ -28,7 +28,7 @@ models:
       - {name: obs_date, data_tests: [not_null]}
   - name: dim_sanctioned_vessel
     description: >
-      Vessels listed in OpenSanctions maritime (latest snapshot), one row per MMSI. Listed does not mean sanctioned:
+      Vessels listed in OpenSanctions maritime (latest snapshot), one row per (IMO, MMSI) pair; one entity can repeat. Listed does not mean sanctioned:
       the list also holds detention and warning topics, so filter on is_sanctioned for sanctions.
     columns:
       - {name: entity_type, description: "Always VESSEL (organisations are excluded)"}

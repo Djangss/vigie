@@ -34,13 +34,14 @@ def _int(s: str) -> int | None:
 
 
 def parse_opensanctions(csv_text: str, snapshot_date: date) -> list[dict]:
-    """One row per MMSI (multi-valued field split on ';'); a row without MMSI is kept once with NULL."""
+    """One row per (IMO, MMSI) pair (multi-valued fields split on ';'); a missing value is kept once as NULL."""
     rows = []
     for r in csv.DictReader(io.StringIO(csv_text)):
+        imos = [i for i in (_int(x) for x in r["imo"].split(";")) if i] or [None]
         mmsis = [m for m in (_int(x) for x in r["mmsi"].split(";")) if m] or [None]
-        for m in mmsis:
+        for i, m in ((i, m) for i in imos for m in mmsis):
             rows.append({"snapshot_date": snapshot_date, "entity_id": r["id"], "entity_type": r["type"], "caption": r["caption"],
-                         "imo": _int(r["imo"]), "mmsi": m, "flag": r["flag"], "countries": r["countries"],
+                         "imo": i, "mmsi": m, "flag": r["flag"], "countries": r["countries"],
                          "risk": r["risk"], "datasets": r["datasets"], "url": r["url"]})
     return rows
 

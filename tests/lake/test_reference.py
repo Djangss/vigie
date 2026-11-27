@@ -25,6 +25,11 @@ def test_opensanctions_ids_parsed():
         ("id1", 9427366, 273111111), ("id1", 9427366, 273222222), ("id2", None, None)]
 
 
+def test_opensanctions_multi_imo_split():
+    txt = HDR + '"VESSEL","X","IMO9123456;IMO9234567","r","pa","pa","273111111","id1","u1","d",""\n'
+    assert [r["imo"] for r in parse_opensanctions(txt, D)] == [9123456, 9234567]
+
+
 def test_fred_missing_value_skipped():
     txt = "observation_date,DCOILBRENTEU\n1987-06-15,\n1987-06-16,.\n2026-11-16,92.90\n"
     assert parse_fred(txt, "DCOILBRENTEU") == [{"series_id": "DCOILBRENTEU", "obs_date": date(2026, 11, 16), "value": 92.9}]
