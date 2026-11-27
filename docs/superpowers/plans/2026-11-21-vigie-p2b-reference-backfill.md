@@ -98,7 +98,7 @@ Other inputs:
 
 Human prerequisite: in a THOR shell, the user exports `MINIO_USER` and `MINIO_PASSWORD` (the Hetzner S3 keys). They are never written to a file.
 
-- [ ] **Step 1:** Write `main.tf`, then run `terraform init` and `terraform validate`. Expected: `Success! The configuration is valid.`
+- [x] **Step 1:** Write `main.tf`, then run `terraform init` and `terraform validate`. Expected: `Success! The configuration is valid.`
 - [ ] **Step 2:** Import both buckets: `terraform import minio_s3_bucket.raw vigie--raw` and `terraform import minio_s3_bucket.lake vigie--lake`.
 - [ ] **Step 3:** Run `terraform plan`. Expected: `No changes.` If the plan wants to change an attribute, set that attribute to the imported value. Never apply a change to a live bucket.
 - [ ] **Step 4:** Check that `terraform plan -destroy` fails with `Instance cannot be destroyed`. This proves `prevent_destroy`.
@@ -139,27 +139,27 @@ Human prerequisite: in a THOR shell, the user exports `MINIO_USER` and `MINIO_PA
   - HTTP uses `httpx` with `follow_redirects=True` and a 60 s timeout. A non-200 response raises, so the run fails and alerts.
   - The User-Agent is the generic `vigie/0.1`, without personal contact details.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `test_put_once_refuses_existing`: a second call returns False and leaves the content unchanged. Use a local `pyarrow.fs.LocalFileSystem`.
   - `test_opensanctions_ids_parsed`: the input row `"VESSEL","X","IMO9427366",...,"mmsi":"273111111;273222222"` gives 2 rows with imo `9427366`, and a row with neither ID gives 1 row with NULLs.
   - `test_fred_missing_value_skipped`: the lines `.` and empty are dropped, and `92.90` stays.
   - `test_reference_rerun_same_day`: on a local DuckDB file catalog, `load_snapshot` returns N the first time and 0 the second time on the same date.
   - In `test_defs.py`, `reference_job` is in the failure sensor and `reference_schedule` is `30 16 * * *`.
-- [ ] **Step 2:** Run `uv run pytest tests/lake/test_reference.py tests/lake/test_defs.py -q`. Expected: the new tests FAIL.
-- [ ] **Step 3:** Implement `reference.py`, the assets, the job, the schedule and the sensor wiring. Each asset does:
+- [x] **Step 2:** Run `uv run pytest tests/lake/test_reference.py tests/lake/test_defs.py -q`. Expected: the new tests FAIL.
+- [x] **Step 3:** Implement `reference.py`, the assets, the job, the schedule and the sensor wiring. Each asset does:
   1. fetch;
   2. `put_once` to raw (a False result is logged as "already archived");
   3. parse;
   4. `load_snapshot`;
   5. return metadata `rows_inserted` and `archived` (bool).
-- [ ] **Step 4:** Run the full suite with `uv run pytest -q`. Expected: everything passes.
-- [ ] **Step 5:** Confirm the licences at opensanctions.org/licensing and adsb.lol/docs/open-data. Write `docs/sources.md` with one row per source: URL, licence, attribution text, refresh cadence, and where it lands.
-- [ ] **Step 6:** Deploy:
+- [x] **Step 4:** Run the full suite with `uv run pytest -q`. Expected: everything passes.
+- [x] **Step 5:** Confirm the licences at opensanctions.org/licensing and adsb.lol/docs/open-data. Write `docs/sources.md` with one row per source: URL, licence, attribution text, refresh cadence, and where it lands.
+- [x] **Step 6:** Deploy:
   - Rsync, then `docker compose -f deploy/compose.yaml up -d --build lake-daemon lake-web`.
   - Launch `reference_job` by hand once.
   - Check that `lake.reference.sanctioned_vessel` and `price_series` have rows, and that both raw objects exist.
   - Launch it a second time: `rows_inserted` = 0 and `archived` = false.
-- [ ] **Step 7:** Commit `feat(lake): reference sources (OpenSanctions maritime, FRED energy) with write-once raw archive`.
+- [x] **Step 7:** Commit `feat(lake): reference sources (OpenSanctions maritime, FRED energy) with write-once raw archive`.
 
 ### Task 3: Reference models and the World Port Index seed
 
@@ -184,15 +184,15 @@ Human prerequisite: in a THOR shell, the user exports `MINIO_USER` and `MINIO_PA
 
 Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi.nga.mil/Publications/WPI and puts it in `ops/data/` (gitignored). Only the derived seed is committed.
 
-- [ ] **Step 1: Failing tests.** In `test_dbt.py` (local target, with fixture tables in `reference`):
+- [x] **Step 1: Failing tests.** In `test_dbt.py` (local target, with fixture tables in `reference`):
   - `test_dim_sanctioned_vessel_latest_snapshot`: two snapshots, and only the newest one is in the model.
   - `test_fct_price_latest_snapshot`.
   - A unit test for `wpi_seed` on a 3-row CSV with one port per region outcome.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** Implement the models and `wpi_seed.py`, generate the seed, and check that it has ports in all 5 regions.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [ ] **Step 3:** Implement the models and `wpi_seed.py`, generate the seed, and check that it has ports in all 5 regions. **Open (2026-11-27): `UpdatedPub150.csv` not downloaded yet, `dim_port.csv` is header only.**
 - [ ] **Step 4:** `uv run pytest -q` passes. On the node, a manual `dbt_job` gives SUCCESS, and `modeled.duckdb` has `dim_port`, `dim_sanctioned_vessel` and `fct_price`.
-- [ ] **Step 5:** Join check. Count the `dim_vessel` IMO and MMSI values that match `dim_sanctioned_vessel`, and record the number for the lake doc. It is the first real signal of sanctioned-vessel presence in the focus regions.
-- [ ] **Step 6:** Commit `feat(dbt): sanctioned vessels, energy prices and World Port Index seed`.
+- [x] **Step 5:** Join check. Count the `dim_vessel` IMO and MMSI values that match `dim_sanctioned_vessel`, and record the number for the lake doc. It is the first real signal of sanctioned-vessel presence in the focus regions.
+- [x] **Step 6:** Commit `feat(dbt): sanctioned vessels, energy prices and World Port Index seed`.
 
 ### Task 4: adsb.lol history converter (THOR)
 
@@ -229,7 +229,7 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
   - For each release, print the min and max point time, and confirm which release holds 2026-11-16 23:00.
   - For 20 aircraft seen in the Baltic circle, compare the point counts in `prod-0` and `staging-0`. If `staging-0` adds receivers that `prod-0` lacks, choose the release from the numbers, not from the name, and record the choice in the plan.
   - Record the confirmed point layout in the plan's Interfaces above, and build the fixture from it with 2 aircraft: one civil inside the Baltic circle with a null details point and a `"ground"` point, and one with `dbFlags` 8.
-- [ ] **Step 2: Failing tests:**
+- [x] **Step 2: Failing tests:**
   - `test_details_carried_forward`: this includes a trace whose first points have null details, as real traces do. Expected: null fields, no error.
   - `test_geometric_alt_flag`: a point with `flags & 8` gives `alt_baro` None.
   - `test_corrupt_member_skipped`: a truncated gzip member is counted and skipped, and the next member is still read.
@@ -240,7 +240,7 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
   - `test_no_ownop`
   - `test_window_half_open`: a point at `--end` is excluded.
   - `test_two_releases_no_offset_overlap`: two releases whose traces overlap midnight give disjoint `(partition, offset)` keys, and each point lands in exactly one release's output (its own UTC day).
-- [ ] **Step 3:** Run them. Expected: FAIL. Then implement them and make them pass. Run the full suite.
+- [x] **Step 3:** Run them. Expected: FAIL. Then implement them and make them pass. Run the full suite.
 - [x] **Step 4:** Run the converter for both release days over the gap window.
   - **Result (2026-11-24, THOR, `prod-0`, `--tar-glob`):**
     - 13 hourly files: 2026-11-16 23 and 2026-11-17 00 through 11. 0 unreadable members.
@@ -252,7 +252,7 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
   - Record the rows per hour, the distinct aircraft, the output size, and the wall time.
   - Delete the downloaded tarballs afterwards.
   - Expected: 13 hourly files (2026-11-16 23 through 2026-11-17 11). If an hour has 0 rows, stop: the footprint filter is wrong.
-- [ ] **Step 5:** Commit `feat(ops): adsb.lol history converter to raw-shaped Parquet`.
+- [x] **Step 5:** Commit `feat(ops): adsb.lol history converter to raw-shaped Parquet`.
 
 ### Task 5: Stage the history, use it in the modeled layer, go-live record
 
@@ -278,29 +278,29 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
   - `dim_aircraft` reads the same union.
   - The window comes from the seed via `ref('adsb_history_window')`.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `test_history_select_same_columns`: `select_sql("adsb_history")` has the same columns as `adsb_state`.
   - `test_history_ground_staged`
   - `test_history_privacy_excluded`: on a local raw fixture written by the Task 4 converter, the dbFlags-8 aircraft is absent from the table, and the balance `raw_unique == staged + excluded_privacy + skipped_type` holds.
   - `test_fct_one_source_per_hour`: in dbt, with fixture rows of both sources in one window hour and one outside hour, each hour has a single source.
   - In `test_defs.py`, `history_job` is in the failure sensor and has no schedule.
-- [ ] **Step 2:** Run them. Expected: FAIL. Then implement them and make them pass. Run the full suite.
-- [ ] **Step 3: Deploy and upload.**
+- [x] **Step 2:** Run them. Expected: FAIL. Then implement them and make them pass. Run the full suite.
+- [x] **Step 3: Deploy and upload.**
   - Rsync the code, then `up -d --build lake-daemon lake-web`.
   - `scp -r` the Task 4 output to `/home/ubuntu/history-in/` on the node. `/data/lake` is a named volume, not a host path.
   - Run `docker compose -f deploy/compose.yaml --profile tools run --rm -v /home/ubuntu/history-in:/in:ro lake -m vigie.lake.upload_history /in` (the `lake` entrypoint is already python). Expected: `uploaded 13`. Afterwards, delete `/home/ubuntu/history-in`.
   - Run it a second time. Expected: `already present 13`.
-- [ ] **Step 4: Stage.**
+- [x] **Step 4: Stage.**
   - Run a Dagster backfill of `history_job` over 2026-11-16-23:00 to 2026-11-17-11:00.
   - Every partition succeeds, and the `reconciles` check passes on every hour.
   - Record raw_unique, staged, excluded_privacy and skipped_type per hour.
-- [ ] **Step 5: Model.**
+- [x] **Step 5: Model.**
   - Run `dbt_job` by hand. Expected: SUCCESS.
   - In `fct_aircraft_state`, every hour from 2026-11-16 23:00 to 2026-11-17 11:00 has rows with `source = 'history'` and none with `live`.
   - The hours on either side have `live` only.
   - Compare the history hourly counts with the median live hour from `docs/volume-2026-11.md`, and explain the ratio. History is denser (60 s buckets against the 120 s point polls), and adsb.lol has a different receiver network.
-- [ ] **Step 6: Docs.**
+- [x] **Step 6: Docs.**
   - `docs/lake-2026-11.md` gets a section "Reference data and ADS-B gap backfill": row counts, the sanctions join count from Task 3, history per hour, and the density caveat.
   - `docs/ops-log.md` gets an entry with the commands, timings, and the rerun procedure: run the converter with a new window, upload, backfill `history_job`, and extend the seed window.
   - The P2a plan's stub points to this plan.
-- [ ] **Step 7:** Commit `feat(lake): stage adsb.lol history and fill the 2026-11-17 ADS-B gap`. Do not push. The controller opens the PR with `Closes #11` after the final review.
+- [x] **Step 7:** Commit `feat(lake): stage adsb.lol history and fill the 2026-11-17 ADS-B gap`. Do not push. The controller opens the PR with `Closes #11` after the final review.
