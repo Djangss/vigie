@@ -38,3 +38,19 @@ def test_reference_rerun_same_day(tmp_path):
     assert load_snapshot(con, "price_series", rows, D) == 0
     assert load_snapshot(con, "price_series", rows, date(2026, 11, 22)) == 2
     assert con.execute("SELECT count(*) FROM lake.reference.price_series").fetchone() == (4,)
+
+
+def test_upload_history_write_once(tmp_path):
+    from vigie.lake.upload_history import upload
+
+    f = tmp_path / "in/history.adsb/dt=2026-11-17/hour=00/adsblol-r.parquet"
+    f.parent.mkdir(parents=True)
+    f.write_bytes(b"pq")
+    (tmp_path / "in/raw.adsb").mkdir()
+    (tmp_path / "in/raw.adsb/x.parquet").write_bytes(b"live")  # outside the prefix: never uploaded
+    bucket = tmp_path / "bucket"
+    (bucket / "history.adsb/dt=2026-11-17/hour=00").mkdir(parents=True)  # local fs needs parents; S3 has none
+    assert upload(LocalFileSystem(), tmp_path / "in", str(bucket)) == {"uploaded": 1, "already present": 0}
+    assert upload(LocalFileSystem(), tmp_path / "in", str(bucket)) == {"uploaded": 0, "already present": 1}
+    assert (bucket / "history.adsb/dt=2026-11-17/hour=00/adsblol-r.parquet").read_bytes() == b"pq"
+    assert not (bucket / "raw.adsb").exists()

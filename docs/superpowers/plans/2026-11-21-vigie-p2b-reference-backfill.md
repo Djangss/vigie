@@ -288,7 +288,7 @@ Human prerequisite: the user downloads `UpdatedPub150.csv` in a browser from msi
 - [ ] **Step 3: Deploy and upload.**
   - Rsync the code, then `up -d --build lake-daemon lake-web`.
   - `scp -r` the Task 4 output to `/home/ubuntu/history-in/` on the node. `/data/lake` is a named volume, not a host path.
-  - Run `docker compose -f deploy/compose.yaml --profile tools run --rm -v /home/ubuntu/history-in:/in:ro lake python -m vigie.lake.upload_history /in`. Expected: `uploaded 13`. Afterwards, delete `/home/ubuntu/history-in`.
+  - Run `docker compose -f deploy/compose.yaml --profile tools run --rm -v /home/ubuntu/history-in:/in:ro lake -m vigie.lake.upload_history /in` (the `lake` entrypoint is already python). Expected: `uploaded 13`. Afterwards, delete `/home/ubuntu/history-in`.
   - Run it a second time. Expected: `already present 13`.
 - [ ] **Step 4: Stage.**
   - Run a Dagster backfill of `history_job` over 2026-11-16-23:00 to 2026-11-17-11:00.

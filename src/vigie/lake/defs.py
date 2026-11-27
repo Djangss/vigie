@@ -51,8 +51,8 @@ log = logging.getLogger(__name__)
 HOURLY = HourlyPartitionsDefinition(start_date="2026-11-16-18:00", timezone="UTC")
 
 
-def _staged(topic: str):
-    @asset(name=f"staged_{topic.split('.')[1]}", partitions_def=HOURLY, group_name="staged")
+def _staged(topic: str, name: str | None = None):
+    @asset(name=name or f"staged_{topic.split('.')[1]}", partitions_def=HOURLY, group_name="staged")
     def _asset(context: AssetExecutionContext) -> MaterializeResult:
         s = Settings.from_env()
         con = connect(s)
@@ -67,10 +67,11 @@ def _staged(topic: str):
 
 
 staged_ais, staged_adsb, staged_gdelt = (_staged(t) for t in ("raw.ais", "raw.adsb", "raw.gdelt"))
+staged_adsb_history = _staged("history.adsb", "staged_adsb_history")  # one-off gap backfill: run by a Dagster backfill
 
 
 
-def _checks(a, topic: str):
+def _checks(a, topic: str, balance_only: bool = False):
     """Asset checks for one staged asset and its partition. reconciles and no_duplicate_offsets are ERROR and blocking
     (a failed run withholds the Kuma heartbeat); the rest are WARN, UI only."""
     tables = topic_tables(topic)
@@ -95,6 +96,8 @@ def _checks(a, topic: str):
         check("no_duplicate_offsets", True)(lambda con, h: (all(no_duplicate_offsets(con, t, h) for t in tables), {})),
         check("volume_ok")(lambda con, h: (volume_ok(con, topic, h), {} if has_stage_log(con, topic, h) else {"note": "no stage_log row"})),
     ]
+    if balance_only:  # history: volume, minute gaps and drift describe a live feed, not a backfill
+        return out[:2]
     if topic != "raw.gdelt":  # GDELT publishes every 15 min: minute gaps are meaningless
         out.append(check("minute_gaps")(lambda con, h: (
             not (g := minute_gaps(con, tables, h, topic=topic)), {"gaps": [f"{s:%H:%M}-{e:%H:%M}" for s, e in g]})))
@@ -105,10 +108,13 @@ def _checks(a, topic: str):
 
 
 checks = [c for a, t in ((staged_ais, "raw.ais"), (staged_adsb, "raw.adsb"), (staged_gdelt, "raw.gdelt")) for c in _checks(a, t)]
+checks += _checks(staged_adsb_history, "history.adsb", balance_only=True)
 
 # in-process: one DuckDB at a time in the 2g daemon container, and no concurrent Iceberg commits within a run
 stage_job = define_asset_job("stage_job", selection=[staged_ais, staged_adsb, staged_gdelt],
                              partitions_def=HOURLY, executor_def=in_process_executor)
+history_job = define_asset_job("history_job", selection=[staged_adsb_history], partitions_def=HOURLY,
+                               executor_def=in_process_executor)  # no schedule
 
 
 @schedule(cron_schedule="20 * * * *", job=stage_job, execution_timezone="UTC", default_status=DefaultScheduleStatus.RUNNING)
@@ -242,7 +248,7 @@ def _push(url: str, **params: str) -> None:
         log.warning("lake push failed: %s %s", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
 
 
-@run_failure_sensor(monitored_jobs=[stage_job, dbt_job, maintenance_job, reference_job], default_status=DefaultSensorStatus.RUNNING)
+@run_failure_sensor(monitored_jobs=[stage_job, dbt_job, maintenance_job, reference_job, history_job], default_status=DefaultSensorStatus.RUNNING)
 def lake_failure_alert(context) -> None:
     """A failed run goes DOWN at once instead of waiting out the push interval (stage) or staying silent (dbt, maintenance)."""
     url = Settings.from_env().kuma_push["lake"]
@@ -251,9 +257,9 @@ def lake_failure_alert(context) -> None:
 
 
 defs = Definitions(
-    assets=[staged_ais, staged_adsb, staged_gdelt, modeled, lake_maintenance, ref_opensanctions, ref_fred],
+    assets=[staged_ais, staged_adsb, staged_gdelt, staged_adsb_history, modeled, lake_maintenance, ref_opensanctions, ref_fred],
     asset_checks=checks,
-    jobs=[stage_job, dbt_job, maintenance_job, reference_job],
+    jobs=[stage_job, dbt_job, maintenance_job, reference_job, history_job],
     schedules=[stage_schedule, dbt_schedule, maintenance_schedule, reference_schedule],
     resources={"dbt": DBT_RESOURCE},
     sensors=[lake_heartbeat, lake_failure_alert],

@@ -25,7 +25,7 @@ COLUMNS = {
     "dim_vessel": "vessel_sk mmsi imo name call_sign ship_type dim_a dim_b dim_c dim_d valid_from valid_to is_current",
     "dim_aircraft": "aircraft_sk hex registration type_code description military valid_from valid_to is_current",
     "fct_vessel_position": "mmsi event_time lat lon sog cog true_heading nav_status region ingest_hour",
-    "fct_aircraft_state": "hex event_time feed lat lon alt_baro_ft on_ground gs track squawk nic nac_p sil gva gps_ok_before region ingest_hour",
+    "fct_aircraft_state": "hex event_time feed lat lon alt_baro_ft on_ground gs track squawk nic nac_p sil gva gps_ok_before region ingest_hour source",
     "fct_gdelt_event": "global_event_id event_time event_code event_root_code quad_class goldstein num_mentions avg_tone actor1_country actor2_country lat lon region source_url",
     "dim_sanctioned_vessel": "imo mmsi caption flag entity_type risk datasets is_sanctioned snapshot_date",
     "fct_price": "series_id obs_date value",
@@ -85,6 +85,14 @@ def make_source(path: Path) -> None:
         {"hex": "abc123", "event_time": t(4), "feed": "point", "flight": "SAS2", "lat": 55.3, "lon": 15.3, **{**ac, "registration": "SE-XYZ"}},
         # no identity: military false and nothing else -> ignored
         {"hex": "def456", "event_time": t(0), "feed": "point", "military": False, "lat": 55.0, "lon": 15.0},
+    ])
+    # gap window (seed adsb_history_window): history replaces live inside it, live is kept outside it
+    w = datetime(2026, 11, 17, 0, 10, tzinfo=UTC)
+    wh = w.replace(minute=0)
+    _rows(con, "adsb_state", [{"hex": "live01", "event_time": w, "ingest_hour": wh, "feed": "point", "lat": 55.0, "lon": 15.0, **ac}])
+    _rows(con, "adsb_history", [
+        {"hex": "hist01", "event_time": w, "ingest_hour": wh, "feed": "point", "lat": 55.0, "lon": 15.0, **ac},
+        {"hex": "hist02", "event_time": t(0), "feed": "point", "lat": 55.0, "lon": 15.0, **ac},
     ])
     _rows(con, "gdelt_event", [
         {"global_event_id": 10, "event_time": t(0), "event_code": "190", "lat": 55.0, "lon": 15.0},
@@ -179,15 +187,24 @@ def test_dim_aircraft_no_ownop(db):
 
 
 def test_dim_aircraft_scd2(db):
-    rows = db.execute("SELECT registration, valid_from, valid_to FROM dim_aircraft ORDER BY valid_from").fetchall()
+    rows = db.execute("SELECT registration, valid_from, valid_to FROM dim_aircraft WHERE hex = 'abc123' ORDER BY valid_from").fetchall()
     assert rows == [("SE-ABC", t(0), t(4)), ("SE-XYZ", t(4), None)]
 
 
 def test_facts_dedupe(db):
     assert db.execute("SELECT count(*) FROM fct_vessel_position").fetchone()[0] == 2
     assert db.execute("SELECT feed FROM fct_aircraft_state WHERE hex = 'abc123' AND event_time = ?", [t(0)]).fetchall() == [("mil",)]
-    assert db.execute("SELECT count(*) FROM fct_aircraft_state").fetchone()[0] == 4
+    assert db.execute("SELECT count(*) FROM fct_aircraft_state WHERE hex IN ('abc123', 'def456')").fetchone()[0] == 4
     assert db.execute("SELECT count(*) FROM fct_gdelt_event").fetchone()[0] == 2
+
+
+def test_fct_one_source_per_hour(db):
+    mixed = db.execute("SELECT ingest_hour FROM fct_aircraft_state GROUP BY 1 HAVING count(DISTINCT source) > 1").fetchall()
+    assert mixed == []
+    by_hex = dict(db.execute("SELECT hex, source FROM fct_aircraft_state WHERE hex IN ('live01', 'hist01', 'hist02', 'abc123')").fetchall())
+    assert by_hex == {"hist01": "history", "abc123": "live"}  # live01 is inside the window, hist02 outside it
+    dims = {r[0] for r in db.execute("SELECT hex FROM dim_aircraft").fetchall()}
+    assert "hist01" in dims and "live01" not in dims and "hist02" not in dims
 
 
 def test_dim_region_seed(db):
