@@ -189,6 +189,7 @@ def test_reference_job_wired():
 
     assert (reference_schedule.cron_schedule, reference_schedule.execution_timezone, reference_schedule.job_name) == ("30 16 * * *", "UTC", "reference_job")
     assert reference_job.name in {j.name for j in lake_failure_alert._monitored_jobs}
+    assert reference_job.op_retry_policy.max_retries == 3  # transient fetch/S3 timeouts
 
 
 def test_history_job_wired():

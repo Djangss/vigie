@@ -15,6 +15,7 @@ from dagster import (
     AssetCheckResult,
     AssetCheckSeverity,
     AssetExecutionContext,
+    Backoff,
     Config,
     DagsterRunStatus,
     DefaultScheduleStatus,
@@ -22,6 +23,7 @@ from dagster import (
     Definitions,
     HourlyPartitionsDefinition,
     MaterializeResult,
+    RetryPolicy,
     RunsFilter,
     RunRequest,
     ScheduleDefinition,
@@ -209,7 +211,9 @@ def ref_fred() -> MaterializeResult:
     return _ingest(Settings.from_env(), today, "fred", "price_series", parts, lambda n, t: parse_fred(t, n.removesuffix(".csv")))
 
 
-reference_job = define_asset_job("reference_job", selection=[ref_opensanctions, ref_fred], executor_def=in_process_executor)
+# retries ride out transient fetch/S3 timeouts (2026-11-26 curlCode 28); safe: put_once and load_snapshot skip what exists
+reference_job = define_asset_job("reference_job", selection=[ref_opensanctions, ref_fred], executor_def=in_process_executor,
+                                 op_retry_policy=RetryPolicy(max_retries=3, delay=120, backoff=Backoff.EXPONENTIAL))
 # OpenSanctions publishes about 15:00 UTC and FRED posts the previous day's prices by then
 reference_schedule = ScheduleDefinition(job=reference_job, cron_schedule="30 16 * * *", execution_timezone="UTC",
                                         default_status=DefaultScheduleStatus.RUNNING)
