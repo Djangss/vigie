@@ -42,7 +42,7 @@ def minute_gaps(
             if m - start >= min_gap_min:
                 gaps.append((hour + timedelta(minutes=start), hour + timedelta(minutes=m - 1)))
             start = None
-    if topic and hour + timedelta(hours=6) <= (now or datetime.now(UTC)):  # the H+6h:20 tick is the last re-stage of H
+    if topic and hour + timedelta(hours=6) <= (now or datetime.now(UTC)):  # H+6h:20 is the last trailing re-stage of H (later ones only if H never staged, #9)
         con.execute(f"CREATE TABLE IF NOT EXISTS {schema}.source_gap ({GAP_COLS})")
         for s, e in gaps:
             con.execute(
