@@ -113,3 +113,9 @@ pyiceberg 0.12.0 is pinned in the `lake` dependency group.
 | Vended credentials / STS | Hetzner has no STS |
 | Polaris, Nessie, Gravitino | JVM, heavier than Lakekeeper (33 MiB peak) on a 12 GB node |
 | pyiceberg writes, DuckDB `iceberg_scan` reads | Only needed on no-go; DuckDB writes work |
+
+## Addendum: lake code writes new raw objects (P2b)
+
+Lake code now writes new objects to `vigie--raw`, only under `reference/` and `history.adsb/`, and only through
+`put_once` (`src/vigie/lake/reference.py`), which refuses an existing key. Existing objects are never modified
+or deleted. Raw and the lake share the same S3 keys, so this rule is enforced by code, not by permissions.

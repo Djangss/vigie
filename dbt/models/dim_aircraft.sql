@@ -4,7 +4,7 @@
 with a as (
     select hex, event_time, ingested_at, src_partition, src_offset,
         registration, type_code, description, nullif(military, false) as military
-    from {{ source('staged', 'adsb_state') }}
+    from ({{ adsb_states() }}) s
 ),
 s as ({{ scd2('a', 'hex', ['registration', 'type_code', 'description', 'military']) }})
 select sk as aircraft_sk, hex, registration, type_code, description, coalesce(military, false) as military,

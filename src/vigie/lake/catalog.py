@@ -2,7 +2,7 @@ import duckdb
 
 from vigie.config import Settings
 
-NAMESPACES = ("staged", "modeled")
+NAMESPACES = ("staged", "modeled", "reference")
 
 
 def _q(v: str | None) -> str:

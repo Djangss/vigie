@@ -1,0 +1,2 @@
+opensanctions_url: https://data.opensanctions.org/datasets/latest/maritime/maritime.csv
+fred_series: [DCOILBRENTEU, DCOILWTICO, DHHNGSP]

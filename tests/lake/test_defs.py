@@ -182,3 +182,20 @@ def test_dbt_failure_push_error_does_not_raise(tick, kuma):
 def test_maintenance_failure_pushes_down(tick, kuma):
     tick("maintenance_job", fail=True)
     assert pushes(kuma) == [{"status": "down", "msg": "maintenance_job failed", "ping": ""}]
+
+
+def test_reference_job_wired():
+    from vigie.lake.defs import reference_job, reference_schedule
+
+    assert (reference_schedule.cron_schedule, reference_schedule.execution_timezone, reference_schedule.job_name) == ("30 16 * * *", "UTC", "reference_job")
+    assert reference_job.name in {j.name for j in lake_failure_alert._monitored_jobs}
+    assert reference_job.op_retry_policy.max_retries == 3  # transient fetch/S3 timeouts
+
+
+def test_history_job_wired():
+    from vigie.lake.defs import history_job
+
+    assert history_job.name in {j.name for j in lake_failure_alert._monitored_jobs}
+    assert history_job.name not in {s.job_name for s in defs.schedules}
+    keys = {k.name for c in defs.asset_checks for k in c.check_keys if k.asset_key.path == ["staged_adsb_history"]}
+    assert keys == {"reconciles", "no_duplicate_offsets"}

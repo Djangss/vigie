@@ -9,11 +9,13 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
+import yaml
 from dagster import (
     AssetCheckExecutionContext,
     AssetCheckResult,
     AssetCheckSeverity,
     AssetExecutionContext,
+    Backoff,
     Config,
     DagsterRunStatus,
     DefaultScheduleStatus,
@@ -21,6 +23,7 @@ from dagster import (
     Definitions,
     HourlyPartitionsDefinition,
     MaterializeResult,
+    RetryPolicy,
     RunsFilter,
     RunRequest,
     ScheduleDefinition,
@@ -35,12 +38,14 @@ from dagster import (
 )
 from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
 
+from vigie.__main__ import s3_filesystem
 from vigie.config import Settings
 from vigie.lake.catalog import connect, ensure_namespaces
 from vigie.lake.checks import (
     ais_schema_drift, has_stage_log, load_ais_baseline, minute_gaps, no_duplicate_offsets, reconciles, topic_tables, volume_ok,
 )
 from vigie.lake.maintenance import maintain
+from vigie.lake.reference import load_snapshot, parse_fred, parse_opensanctions, put_once
 from vigie.lake.stage import ensure_tables, stage_hour, trailing_hours
 
 log = logging.getLogger(__name__)
@@ -48,8 +53,8 @@ log = logging.getLogger(__name__)
 HOURLY = HourlyPartitionsDefinition(start_date="2026-11-16-18:00", timezone="UTC")
 
 
-def _staged(topic: str):
-    @asset(name=f"staged_{topic.split('.')[1]}", partitions_def=HOURLY, group_name="staged")
+def _staged(topic: str, name: str | None = None):
+    @asset(name=name or f"staged_{topic.split('.')[1]}", partitions_def=HOURLY, group_name="staged")
     def _asset(context: AssetExecutionContext) -> MaterializeResult:
         s = Settings.from_env()
         con = connect(s)
@@ -64,10 +69,11 @@ def _staged(topic: str):
 
 
 staged_ais, staged_adsb, staged_gdelt = (_staged(t) for t in ("raw.ais", "raw.adsb", "raw.gdelt"))
+staged_adsb_history = _staged("history.adsb", "staged_adsb_history")  # one-off gap backfill: run by a Dagster backfill
 
 
 
-def _checks(a, topic: str):
+def _checks(a, topic: str, balance_only: bool = False):
     """Asset checks for one staged asset and its partition. reconciles and no_duplicate_offsets are ERROR and blocking
     (a failed run withholds the Kuma heartbeat); the rest are WARN, UI only."""
     tables = topic_tables(topic)
@@ -92,6 +98,8 @@ def _checks(a, topic: str):
         check("no_duplicate_offsets", True)(lambda con, h: (all(no_duplicate_offsets(con, t, h) for t in tables), {})),
         check("volume_ok")(lambda con, h: (volume_ok(con, topic, h), {} if has_stage_log(con, topic, h) else {"note": "no stage_log row"})),
     ]
+    if balance_only:  # history: volume, minute gaps and drift describe a live feed, not a backfill
+        return out[:2]
     if topic != "raw.gdelt":  # GDELT publishes every 15 min: minute gaps are meaningless
         out.append(check("minute_gaps")(lambda con, h: (
             not (g := minute_gaps(con, tables, h, topic=topic)), {"gaps": [f"{s:%H:%M}-{e:%H:%M}" for s, e in g]})))
@@ -102,10 +110,13 @@ def _checks(a, topic: str):
 
 
 checks = [c for a, t in ((staged_ais, "raw.ais"), (staged_adsb, "raw.adsb"), (staged_gdelt, "raw.gdelt")) for c in _checks(a, t)]
+checks += _checks(staged_adsb_history, "history.adsb", balance_only=True)
 
-# in-process: one DuckDB at a time in the 2g daemon container, and no concurrent Iceberg commits within a run
+# in-process: one DuckDB at a time in the 3g daemon container, and no concurrent Iceberg commits within a run
 stage_job = define_asset_job("stage_job", selection=[staged_ais, staged_adsb, staged_gdelt],
                              partitions_def=HOURLY, executor_def=in_process_executor)
+history_job = define_asset_job("history_job", selection=[staged_adsb_history], partitions_def=HOURLY,
+                               executor_def=in_process_executor)  # no schedule
 
 
 @schedule(cron_schedule="20 * * * *", job=stage_job, execution_timezone="UTC", default_status=DefaultScheduleStatus.RUNNING)
@@ -160,6 +171,54 @@ maintenance_schedule = ScheduleDefinition(job=maintenance_job, cron_schedule="30
                                           default_status=DefaultScheduleStatus.RUNNING)
 
 
+REFERENCE = yaml.safe_load((Path(__file__).parents[3] / "config/reference.yaml").read_text())
+
+
+def _get(url: str) -> str:
+    r = httpx.get(url, follow_redirects=True, timeout=60, headers={"User-Agent": "vigie/0.1"})
+    r.raise_for_status()  # non-200 fails the run, which alerts
+    return r.text
+
+
+def _ingest(s: Settings, today, source: str, table: str, parts: list[tuple[str, str]], parse) -> MaterializeResult:
+    """Per part (raw filename, csv text): archive write-once under reference/<source>/dt=, then load one snapshot."""
+    fs, archived, rows = s3_filesystem(s), False, []
+    for name, text in parts:
+        new = put_once(fs, f"{s.s3_bucket}/reference/{source}/dt={today}/{name}", text.encode())
+        log.info("%s/%s: %s", source, name, "archived" if new else "already archived")
+        archived |= new
+        rows += parse(name, text)
+    con = connect(s)
+    try:
+        ensure_namespaces(con)
+        inserted = load_snapshot(con, table, rows, today)
+    finally:
+        con.close()
+    return MaterializeResult(metadata={"rows_inserted": inserted, "archived": archived})
+
+
+@asset(group_name="reference")
+def ref_opensanctions() -> MaterializeResult:
+    today = datetime.now(UTC).date()
+    return _ingest(Settings.from_env(), today, "opensanctions_maritime", "sanctioned_vessel",
+                   [("maritime.csv", _get(REFERENCE["opensanctions_url"]))], lambda n, t: parse_opensanctions(t, today))
+
+
+@asset(group_name="reference")
+def ref_fred() -> MaterializeResult:
+    today = datetime.now(UTC).date()
+    parts = [(f"{i}.csv", _get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={i}")) for i in REFERENCE["fred_series"]]
+    return _ingest(Settings.from_env(), today, "fred", "price_series", parts, lambda n, t: parse_fred(t, n.removesuffix(".csv")))
+
+
+# retries ride out transient fetch/S3 timeouts (2026-11-26 curlCode 28); safe: put_once and load_snapshot skip what exists
+reference_job = define_asset_job("reference_job", selection=[ref_opensanctions, ref_fred], executor_def=in_process_executor,
+                                 op_retry_policy=RetryPolicy(max_retries=3, delay=120, backoff=Backoff.EXPONENTIAL))
+# OpenSanctions publishes about 15:00 UTC and FRED posts the previous day's prices by then
+reference_schedule = ScheduleDefinition(job=reference_job, cron_schedule="30 16 * * *", execution_timezone="UTC",
+                                        default_status=DefaultScheduleStatus.RUNNING)
+
+
 @run_status_sensor(run_status=DagsterRunStatus.SUCCESS, monitored_jobs=[stage_job], default_status=DefaultSensorStatus.RUNNING)
 def lake_heartbeat(context) -> None:
     """Push only while staging is healthy: one failed hour in the last 75 min keeps Kuma from going green."""
@@ -193,7 +252,7 @@ def _push(url: str, **params: str) -> None:
         log.warning("lake push failed: %s %s", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
 
 
-@run_failure_sensor(monitored_jobs=[stage_job, dbt_job, maintenance_job], default_status=DefaultSensorStatus.RUNNING)
+@run_failure_sensor(monitored_jobs=[stage_job, dbt_job, maintenance_job, reference_job, history_job], default_status=DefaultSensorStatus.RUNNING)
 def lake_failure_alert(context) -> None:
     """A failed run goes DOWN at once instead of waiting out the push interval (stage) or staying silent (dbt, maintenance)."""
     url = Settings.from_env().kuma_push["lake"]
@@ -202,10 +261,10 @@ def lake_failure_alert(context) -> None:
 
 
 defs = Definitions(
-    assets=[staged_ais, staged_adsb, staged_gdelt, modeled, lake_maintenance],
+    assets=[staged_ais, staged_adsb, staged_gdelt, staged_adsb_history, modeled, lake_maintenance, ref_opensanctions, ref_fred],
     asset_checks=checks,
-    jobs=[stage_job, dbt_job, maintenance_job],
-    schedules=[stage_schedule, dbt_schedule, maintenance_schedule],
+    jobs=[stage_job, dbt_job, maintenance_job, reference_job, history_job],
+    schedules=[stage_schedule, dbt_schedule, maintenance_schedule, reference_schedule],
     resources={"dbt": DBT_RESOURCE},
     sensors=[lake_heartbeat, lake_failure_alert],
 )

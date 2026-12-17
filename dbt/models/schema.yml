@@ -22,7 +22,22 @@ models:
     columns:
       - {name: global_event_id, data_tests: [unique, not_null]}
       - {name: event_time, data_tests: [not_null]}
+  - name: fct_price
+    columns:
+      - {name: series_id, data_tests: [not_null]}
+      - {name: obs_date, data_tests: [not_null]}
+  - name: dim_sanctioned_vessel
+    description: >
+      Vessels listed in OpenSanctions maritime (latest snapshot), one row per (IMO, MMSI) pair; one entity can repeat. Listed does not mean sanctioned:
+      the list also holds detention and warning topics, so filter on is_sanctioned for sanctions.
+    columns:
+      - {name: entity_type, description: "Always VESSEL (organisations are excluded)"}
+      - {name: risk, description: "OpenSanctions risk topics, ';'-separated (sanction, mare.detained, mare.shadow, poi, reg.warn)"}
+      - {name: is_sanctioned, description: "True when any risk topic starts with 'sanction'", data_tests: [not_null]}
 seeds:
+  - name: dim_port
+    columns:
+      - {name: wpi_number, data_tests: [unique, not_null]}
   - name: dim_region
     columns:
       - {name: region, data_tests: [unique, not_null]}

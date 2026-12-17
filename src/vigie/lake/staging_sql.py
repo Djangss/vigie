@@ -7,8 +7,11 @@ TABLES = {
     "ais_position": "raw.ais",
     "ais_static": "raw.ais",
     "adsb_state": "raw.adsb",
+    "adsb_history": "history.adsb",  # adsb.lol history backfill, same payload shape as live (ops/adsblol_history.py)
     "gdelt_event": "raw.gdelt",
 }
+
+ADSB = ("adsb_state", "adsb_history")
 
 # readsb dbFlags: 1 military, 2 interesting, 4 PIA, 8 LADD (privacy programs: never staged)
 # https://github.com/wiedehopf/readsb/blob/dev/README-json.md
@@ -81,7 +84,7 @@ def _cols(table: str) -> str:
   {dim("A")} AS dim_a, {dim("B")} AS dim_b, {dim("C")} AS dim_c, {dim("D")} AS dim_d,
   {_j("MetaData.latitude", "DOUBLE")} AS lat, {_j("MetaData.longitude", "DOUBLE")} AS lon,
   {_ais_time()} AS event_time"""
-    if table == "adsb_state":
+    if table in ADSB:
 
         def a(k, cast=None):
             return _j(f"ac.{k}", cast)
@@ -127,7 +130,7 @@ def _taken(table: str) -> str:
         return f"{_j('MessageType')} IN ({_in(POSITION_TYPES)})"
     if table == "ais_static":
         return f"{_j('MessageType')} IN ({_in(STATIC_TYPES)})"
-    if table == "adsb_state":
+    if table in ADSB:
         return f"{_j('ac.hex')} IS NOT NULL AND NOT ({_private()})"
     return "json_array_length(json_extract(value, '$.payload.row')) = 61"
 
@@ -150,7 +153,7 @@ SELECT {privacy}::BIGINT AS excluded_privacy, count(*) FILTER (WHERE NOT coalesc
 
 
 def _privacy_hit(table: str) -> str:
-    if TABLES[table] != "raw.adsb":
+    if table not in ADSB:
         return "false"
     return f"{_j('ac.hex')} IS NOT NULL AND {_private()}"
 
