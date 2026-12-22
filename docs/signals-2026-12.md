@@ -133,7 +133,7 @@ The 32 closed `high` gaps cover a median of 57 nm, at an implied speed of 14 kn 
 
 | | `jamming` | `darkgap` |
 |---|---|---|
-| Peak memory at full replay speed, from an empty state (limit 256 MB) | 99 MB after 2 days of input | 101 MB after 3 days |
+| Peak memory at full replay speed, from an empty state (limit 256 MB) | 90 MB after 2 days of input | 101 MB after 3 days |
 | Snapshot, every 60 s | 134 KB, 4 ms | 362 KB, 18 ms |
 | Replay speed | about 1.3 million records in under 40 s | about 3.5 million in 65 s |
 | Added delay (median / p99 / max on 2026-12-18) | 0 / 0 / 60 s | 0.2 / 1.2 / 118 s |
@@ -164,7 +164,8 @@ service refuses to start.
 
 This procedure was run in containers on 2026-12-22, with a local S3 emulator: `archive` stopped part-way through 2 days of ADS-B and 3 days of
 AIS, then `recompute`, then the live service. Results and final state were identical to an uninterrupted live run, with no repeats. Each
-recompute peaked at about 205 MB for 1.1 to 1.3 million records.
+recompute peaked at about 205 MB for 1.1 to 1.3 million records, and the live services at 99 MB (jamming) and 94 MB (darkgap) after the
+handover.
 
 The recompute stops with an error if the archive misses an offset. On 2026-12-22 it missed none: 25,371,230 ADS-B and
 44,390,825 AIS records, exactly the Kafka offsets.
