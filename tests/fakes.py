@@ -2,8 +2,12 @@ from types import SimpleNamespace
 
 
 class MemorySink:
-    def __init__(self):
+    def __init__(self, partitions=(0, 1, 2)):
         self.sent: list[tuple[str, bytes | None, bytes]] = []
+        self._partitions = set(partitions)
+
+    async def partitions(self, topic):
+        return self._partitions
 
     async def send(self, topic, key, value):
         self.sent.append((topic, key, value))
@@ -32,16 +36,14 @@ class FakePartitionConsumer:
 
     def __init__(self, broker, topic, chunks, kill_after):
         self.b, self.topic, self.chunks, self.left = broker, topic, chunks, kill_after
-        self.pos, self.paused_ever, self._paused = {}, set(), set()
+        self.tps, self.pos, self.paused_ever, self._paused = None, {}, set(), set()
 
     async def start(self): ...
     async def stop(self): ...
 
     def assign(self, tps):
+        assert self.tps is None, "a second assign races with aiokafka's coordinator lookup"
         self.tps = list(tps)
-
-    def partitions_for_topic(self, topic):
-        return set(self.b.log)
 
     async def beginning_offsets(self, tps):
         return {tp: self.b.begin.get(tp.partition, 0) for tp in tps}

@@ -119,8 +119,7 @@ def _kafka_consumer(settings: Settings, signal: Signal) -> Any:
     )
 
 
-async def _resume(consumer: Any, settings: Settings, signal: Signal, fresh: bool) -> Merge:
-    partitions = sorted(consumer.partitions_for_topic(signal.topic_in) or [])
+async def _resume(consumer: Any, settings: Settings, signal: Signal, partitions: list[int], fresh: bool) -> Merge:
     tps = [TopicPartition(signal.topic_in, p) for p in partitions]
     begin, end = await consumer.beginning_offsets(tps), await consumer.end_offsets(tps)
     path = snapshot_path(settings, signal)
@@ -131,7 +130,7 @@ async def _resume(consumer: Any, settings: Settings, signal: Signal, fresh: bool
     pos = merge.positions()
     if sorted(pos) != partitions:
         raise SnapshotError(f"snapshot covers partitions {sorted(pos)}, {signal.topic_in} has {partitions}: run `vigie recompute`")
-    consumer.assign(tps)
+    consumer.assign(tps)  # once only: a second assign during aiokafka's coordinator lookup kills the consumer
     for tp in tps:
         offset = pos[tp.partition][0]
         if offset < begin[tp]:
@@ -147,10 +146,10 @@ async def run_signal(
     consumer_factory: Callable[[Settings, Signal], Any] | None = None, fresh: bool = False,
 ) -> None:
     consumer = (consumer_factory or _kafka_consumer)(settings, signal)
-    consumer.assign([TopicPartition(signal.topic_in, 0)])  # loads the topic's metadata on start
+    partitions = sorted(await sink.partitions(signal.topic_in))
     await consumer.start()
     try:
-        merge = await _resume(consumer, settings, signal, fresh)
+        merge = await _resume(consumer, settings, signal, partitions, fresh)
         path, saved_at = snapshot_path(settings, signal), time.monotonic()
         while True:
             for msgs in (await consumer.getmany(timeout_ms=POLL_MS, max_records=MAX_POLL)).values():

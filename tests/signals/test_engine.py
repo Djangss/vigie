@@ -205,7 +205,7 @@ async def test_partition_ahead_is_paused(tmp_path, monkeypatch):
 
 async def test_heartbeat_on_records_not_results(tmp_path):
     hb = Heartbeat(None)
-    sink, _ = await run(FakeBroker({0: make_log(6)[0][:3]}), tmp_path, hb=hb)
+    sink, _ = await run(FakeBroker({0: make_log(6)[0][:3]}), tmp_path, MemorySink([0]), hb=hb)
     assert not sink.sent and hb._active
 
 
