@@ -133,12 +133,13 @@ The 32 closed `high` gaps cover a median of 57 nm, at an implied speed of 14 kn 
 
 | | `jamming` | `darkgap` |
 |---|---|---|
-| Memory at full replay speed (limit 256 MB) | 85 MB | 92 MB |
+| Peak memory at full replay speed, from an empty state (limit 256 MB) | 85 MB after 2 days of input | 92 MB after 3 days |
 | Snapshot, every 60 s | 134 KB, 4 ms | 362 KB, 18 ms |
 | Replay speed | about 1.3 million records in under 40 s | about 3.5 million in 65 s |
 | Added delay (median / p99 / max on 2026-12-18) | 0 / 0 / 60 s | 0.2 / 1.2 / 118 s |
 
-Measured on a development machine with a real Redpanda broker. The numbers on the node are not measured yet. The delay exists
+Measured on a development machine with a real Redpanda broker. Not measured yet: the numbers on the
+node, and memory with the state of a full recompute (5 weeks), which holds more vessels and open gaps. The delay exists
 because a record is used only when all three partitions have a later one. A result arrives after its own rule time on top: the end
 of the hour plus 120 s for jamming, 120 min of silence for a gap.
 
