@@ -129,9 +129,13 @@ Goal: prove that a lake failure raises an alert at once and that staging recover
   (as of 10:24).
 - Hour 2026-11-21-00:00 failed at its last trailing tick (06:20), so only the manual run re-staged it.
   After an outage longer than one tick, re-run the hour that left the trailing window by hand, or backfill.
+  Since #9 the manual step is no longer needed (see Recovery notes).
 
 ## Recovery notes: lake alerts and rebuilds
 
+- An hour whose `stage_job` runs all failed while in the 6 h trailing window is re-requested by
+  `stage_schedule` at every tick until it stages, as long as it is less than 24 h old (#9). An hour that keeps
+  failing keeps Kuma `vigie-lake` DOWN through `lake_failure_alert`. Past 24 h, backfill it by hand.
 - After a `dbt_job` failure, Kuma `vigie-lake` stays DOWN until the next success. Re-run `dbt_job` by hand
   to clear it.
 - Rebuild and restart the lake services (Dagster code location) with

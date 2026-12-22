@@ -122,8 +122,11 @@ history_job = define_asset_job("history_job", selection=[staged_adsb_history], p
 @schedule(cron_schedule="20 * * * *", job=stage_job, execution_timezone="UTC", default_status=DefaultScheduleStatus.RUNNING)
 def stage_schedule(context: ScheduleEvaluationContext):
     # re-stage the trailing 6 hours every tick: objects for an hour can land late (archive flush)
-    for h in trailing_hours(context.scheduled_execution_time or datetime.now(UTC)):
-        key = h.strftime("%Y-%m-%d-%H:%M")
+    hours = [h for h in trailing_hours(context.scheduled_execution_time or datetime.now(UTC), 24) if h >= HOURLY.start]
+    keys = [h.strftime("%Y-%m-%d-%H:%M") for h in hours]
+    # older hours of the last 24 h only if never staged: every run for them failed while in the window (#9)
+    staged = [context.instance.get_materialized_partitions(a.key) for a in (staged_ais, staged_adsb, staged_gdelt)]
+    for key in keys[:6] + [k for k in keys[6:] if not all(k in s for s in staged)]:
         yield RunRequest(run_key=key, partition_key=key)  # run_key dedupe is per tick
 
 
