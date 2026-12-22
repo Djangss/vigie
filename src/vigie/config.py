@@ -66,7 +66,7 @@ class Settings:
             s3_lake_bucket=_env("S3_LAKE_BUCKET"),
             s3_lake_endpoint=_env("S3_LAKE_ENDPOINT"),
             catalog_uri=_env("CATALOG_URI"),
-            kuma_push={k: _env(f"KUMA_PUSH_{k.upper()}") for k in ("ais", "adsb", "gdelt", "archive", "lake")},
+            kuma_push={k: _env(f"KUMA_PUSH_{k.upper()}") for k in ("ais", "adsb", "gdelt", "archive", "lake", "jamming", "darkgap")},
             state_dir=Path(_env("STATE_DIR") or d.state_dir),
             adsb_poll_s=float(_env("ADSB_POLL_S") or d.adsb_poll_s),
             mil_poll_s=float(_env("MIL_POLL_S") or d.mil_poll_s),

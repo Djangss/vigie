@@ -131,3 +131,12 @@ async def test_getmany_never_overfills_batch(fast, tmp_path, monkeypatch):
 
 def test_flush_records_fits_256m():
     assert archive.FLUSH_RECORDS <= 10_000
+
+
+def test_archiver_subscribes_to_signal_topics(monkeypatch):
+    import aiokafka
+
+    seen = []
+    monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", lambda *topics, **kw: seen.extend(topics))
+    archive._kafka_consumer(Settings())
+    assert set(seen) == {"raw.ais", "raw.adsb", "raw.gdelt", "signal.gps_jamming", "signal.ais_gap"}
