@@ -64,6 +64,90 @@ Most cells are red on neither side, which makes agreement look good. "Red on bot
 **East Med and Hormuz.** gpsjam has more red cells there. It counts about 30 to 40 % more bad aircraft in the same cells,
 because it hears more aircraft. A `normal` cell in these regions is weaker evidence than in the Baltic.
 
+## AIS dark gaps: `fct_ais_gap`
+
+One row per silence of 2 h or more of a commercial vessel under way. A gap means that we received nothing. Lost reception is the
+most common cause, so read `confidence` and `reason` before anything else.
+
+| Rule | Value |
+|---|---|
+| Vessels | Ship types 60 to 89 (passenger, cargo, tanker) from their last static message. No other vessel is stored, not even in memory |
+| Under way | 3 to 40 kn at the last position, and 5 or more positions in the hour before it |
+| Opens | After 120 min of silence. The evidence is fixed at that moment and never updated |
+| Closes | At the next position: `gap_end`, end position, `distance_nm`, `implied_speed_kn` |
+| Expires | After 7 days without a position: `status = expired`, no end |
+| Outage | No position in a region for 5 min: silences that overlap it open no gap, and vessels must qualify again |
+| Partial outage | In a 30 min window, 20 or more vessels of a region, and at least 25 % of its fleet, fall silent for an hour: silences that start in the window open no gap |
+| `end_uncertain` | One of these two outages happened during the gap, so the vessel may have come back unheard |
+
+`confidence` comes from the first condition that applies:
+
+| `reason` | Condition | `confidence` |
+|---|---|---|
+| `leaving_area` | Expected position after 30 min is outside the region | low |
+| `coverage_unknown` | Fewer than 20 vessel-days in this H3 resolution 5 cell during training | low |
+| `coverage_edge` | `habitual_rate` 0.15 or more | low |
+| `co_silence` | 2 or more vessels nearby fell silent within 30 min of it, and they are at least 25 % of `n_neighbours` | low |
+| `coverage_good` | 3 or more neighbours heard, `habitual_rate` under 0.05 | high |
+| `coverage_mixed` | 3 or more neighbours heard, `habitual_rate` 0.05 to 0.15 | medium |
+| `few_neighbours` | 1 or 2 neighbours and `habitual_rate` under 0.05; otherwise | medium; low |
+
+`habitual_rate` is the number of silences of an hour or more per vessel-day in the cell, from `config/ais_coverage.csv`: 1,023 cells,
+trained on 2026-11-17 to 2026-12-16 with `ops/ais_coverage.py`, without the silences that an outage explains.
+
+### Real data, 2026-12-18 to 20
+
+3,503,344 AIS records gave 1,320 gaps, of which 787 closed. Two runs gave identical bytes.
+
+| Day | Baltic high / medium / low | Black Sea | East Med |
+|---|---|---|---|
+| 18 | 23 / 49 / 524 | 1 / 2 / 96 | 0 / 3 / 42 |
+| 19 | 10 / 23 / 215 | 0 / 0 / 16 | 0 / 0 / 12 |
+| 20 | 11 / 17 / 242 | 0 / 2 / 18 | 0 / 1 / 13 |
+
+The 18th is the only normal day. It agrees with the held-out measure in the plan (Baltic 27 / 83 / 552 a day), with fewer
+`medium`. The 19th and 20th are lower because the feed failed:
+
+- **2026-12-19 08:15 to 12:01, all regions silent.** No gap comes from it.
+- **2026-12-19 from 14:05, and 2026-12-20 around 08:00: partial outage.** The feed kept sending, but Baltic vessels fell from about
+  3,200 to 1,060, and the East Med and the Black Sea went silent. Without the partial-outage rule, 262 false gaps start in the hour
+  from 14:00, all `low`. With it, 2 do.
+
+The 25 % limit comes from 5 weeks of data. The normal share of vessels that fall silent together is 3 to 6 % (median), and 6 %
+in the Baltic, 13 % in the East Med and 17 % in the Black Sea at the 99th percentile. The outages reach 40 to 100 %.
+
+The 32 closed `high` gaps cover a median of 57 nm, at an implied speed of 14 kn at most: plausible for a ship that kept sailing.
+
+### Known false positives and limits
+
+- About 85 % of the gaps are `low`. Most are at the edge of receiver coverage. Do not count them as events.
+- A single receiver that stops can silence vessels that no neighbour shares. `co_silence` catches it only with 2 or more others.
+- A real event that silences a quarter of a region at once, for example strong interference, looks like a partial outage and
+  gives no gaps. On 2026-12-18 at 07:09 the rule dropped 61 of 240 Black Sea vessels. We do not know which of the two it was.
+- During a long partial outage, vessels that are still heard are judged with fewer neighbours.
+- A vessel that switches to a wrong MMSI shows a gap under its own MMSI.
+- `confidence` for gaps between 2026-11-17 and 2026-12-16 uses a coverage file trained on the same days.
+- `fct_ais_gap_not_an_outage` warns when a gap overlaps an AIS row of `source_gap`. A loss in the archiver can also cause that.
+
+## Running the services
+
+| | `jamming` | `darkgap` |
+|---|---|---|
+| Memory at full replay speed (limit 256 MB) | 85 MB | 92 MB |
+| Snapshot, every 60 s | 134 KB, 4 ms | 362 KB, 18 ms |
+| Replay speed | about 1.3 million records in under 40 s | about 3.5 million in 65 s |
+| Added delay (median / p99 / max on 2026-12-18) | 0 / 0 / 60 s | 0.2 / 1.2 / 118 s |
+
+Measured on a development machine with a real Redpanda broker. The numbers on the node are not measured yet. The delay exists
+because a record is used only when all three partitions have a later one. A result arrives after its own rule time on top: the end
+of the hour plus 120 s for jamming, 120 min of silence for a gap.
+
+**Kill test.** Each service was stopped with `SIGKILL` 6 times during a replay and restarted. Its results and final state were
+identical to an uninterrupted run. A restart sends some results a second time, always with the same content, and dbt keeps one.
+
+**Heartbeat.** Each service pushes to Uptime Kuma while it reads input (`KUMA_PUSH_JAMMING`, `KUMA_PUSH_DARKGAP`). An outage of
+the feed therefore stops the heartbeat of its signal as well as that of its ingester.
+
 ## Recompute
 
 `vigie recompute <signal>` rebuilds a signal from the raw archive with the same code as the live service, and leaves a

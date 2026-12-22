@@ -4,7 +4,11 @@
 
 **Status:** approved 2026-12-22. Issue #15, branch `15-derived-signals`. Deployment needs a separate approval.
 
-**Deviation while building:** all engine times are epoch milliseconds (`int`), not `datetime`. They go straight into JSON snapshots, and comparisons stay exact.
+**Deviation while building:** all engine times are epoch milliseconds (`int`), not `datetime`. They go straight into JSON snapshots, and comparisons stay exact. `iter_raw` is `iter_raw(fs, bucket, topic, end, start=None)`, and `recompute` also takes the partitions and the end.
+
+**Addition while building:** dark-gap rule 2b, partial outage. From 2026-12-19 14:05 the AIS feed kept sending but lost two thirds of the Baltic vessels. Rule 2 cannot see that, and 262 false gaps started in that hour. See `docs/signals-2026-12.md`. A gap also waits to open while its region has been quiet for a minute, because an outage may be starting.
+
+**Kill test:** run against a real Redpanda broker with `SIGKILL` and a 256 MB cgroup limit, not with `docker kill`, because Docker did not start on the development machine.
 
 **Goal:** Compute two signals live and make them queryable in the lakehouse: hourly GPS-jamming cells from ADS-B integrity fields, and gaps in the AIS transmissions of commercial vessels.
 

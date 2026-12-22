@@ -51,6 +51,9 @@ services:
   ingest-adsb: {<<: *vigie, command: ["ingest-adsb"]}
   ingest-gdelt: {<<: *vigie, command: ["ingest-gdelt"], volumes: [state:/state]}
   archive: {<<: *vigie, command: ["archive"]}
+  # Derived signals (docs/signals-2026-12.md). First start: `vigie recompute <signal>`; without a snapshot they stop with an error.
+  jamming: {<<: *vigie, command: ["jamming"], volumes: [state:/state]}
+  darkgap: {<<: *vigie, command: ["darkgap"], volumes: [state:/state]}
 
   # Lakehouse (P2a). Internal network only: nothing published, no catalog authn.
   catalog-db:
