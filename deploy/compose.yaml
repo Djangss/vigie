@@ -4,7 +4,7 @@ x-vigie: &vigie
   image: vigie:latest
   build: {context: .., dockerfile: deploy/Dockerfile, target: vigie}
   env_file: .env
-  environment:
+  environment: &vigie-env
     KAFKA_BOOTSTRAP: redpanda:9092
     STATE_DIR: /state
     REGIONS_PATH: /app/config/regions.yaml
@@ -39,18 +39,29 @@ services:
     image: redpandadata/redpanda:v26.1.20
     depends_on: {redpanda: {condition: service_healthy}}
     entrypoint: ["/bin/bash", "-c"]
-    # retention.bytes is PER PARTITION: 6 GiB x 3 partitions x 3 topics = 54 GiB max on the 150 GB disk
-    # create is idempotent-ish: it fails on existing topics, so success = all three describable
+    # retention.bytes is PER PARTITION: 6 GiB x 3 partitions x 3 raw topics = 54 GiB max on the 150 GB disk (signal.* stay in the MB)
+    # create is idempotent-ish: it fails on existing topics, so success = all of them describable
     command:
       - >-
-        rpk topic create raw.ais raw.adsb raw.gdelt -p 3 -X brokers=redpanda:9092
+        rpk topic create raw.ais raw.adsb raw.gdelt signal.gps_jamming signal.ais_gap -p 3 -X brokers=redpanda:9092
         -c retention.ms=604800000 -c retention.bytes=6442450944;
-        rpk topic describe raw.ais raw.adsb raw.gdelt -X brokers=redpanda:9092 > /dev/null
+        rpk topic describe raw.ais raw.adsb raw.gdelt signal.gps_jamming signal.ais_gap -X brokers=redpanda:9092 > /dev/null
 
   ingest-ais: {<<: *vigie, command: ["ingest-ais"]}
   ingest-adsb: {<<: *vigie, command: ["ingest-adsb"]}
   ingest-gdelt: {<<: *vigie, command: ["ingest-gdelt"], volumes: [state:/state]}
   archive: {<<: *vigie, command: ["archive"]}
+  # Derived signals (docs/signals-2026-12.md). Run `recompute` before the first start: without a snapshot they exit, and restart in a loop.
+  jamming: {<<: *vigie, command: ["jamming"], volumes: [state:/state]}
+  darkgap: {<<: *vigie, command: ["darkgap"], volumes: [state:/state]}
+  recompute:  # one-off: docker compose run --rm --no-deps recompute recompute <jamming|darkgap>
+    <<: *vigie
+    profiles: [recompute]
+    environment: {<<: *vigie-env, ARROW_DEFAULT_MEMORY_POOL: system, MALLOC_ARENA_MAX: "2"}
+    volumes: [state:/state]
+    restart: "no"
+    mem_limit: 512m
+    cpus: 1
 
   # Lakehouse (P2a). Internal network only: nothing published, no catalog authn.
   catalog-db:

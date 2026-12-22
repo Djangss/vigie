@@ -9,6 +9,7 @@ dependencies = [
   "httpx>=0.28",
   "pyarrow>=18",
   "pyyaml>=6",
+  "h3>=4.5.1",
 ]
 
 [dependency-groups]

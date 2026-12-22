@@ -7,11 +7,10 @@ from pathlib import Path
 
 import duckdb
 
-from vigie.lake.stage import _ts, raw_glob
+from vigie.lake.stage import GAP_COLS, _ts, raw_glob
 from vigie.lake.staging_sql import TABLES
 
 AIS_BASELINE = Path(__file__).parents[3] / "config/ais_schema.json"
-GAP_COLS = "topic VARCHAR, gap_start TIMESTAMPTZ, gap_end TIMESTAMPTZ, detected_at TIMESTAMPTZ"
 
 
 def load_ais_baseline(path: Path = AIS_BASELINE) -> dict[str, list[str]]:

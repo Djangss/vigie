@@ -1,4 +1,4 @@
-"""Raw archiver: all raw.* topics -> hourly Parquet on object storage. At-least-once:
+"""Archiver: all raw.* and signal.* topics -> hourly Parquet on object storage. At-least-once:
 offsets are committed only after the batch is written; a failed write is retried, never dropped."""
 
 import asyncio
@@ -17,7 +17,7 @@ import pyarrow.parquet as pq
 from pyarrow.fs import FileSystem
 
 from vigie.config import Settings
-from vigie.envelope import TOPICS
+from vigie.envelope import SIGNAL_TOPICS, TOPICS
 from vigie.heartbeat import Heartbeat
 
 log = logging.getLogger(__name__)
@@ -88,6 +88,7 @@ def _kafka_consumer(settings: Settings) -> Any:
 
     return AIOKafkaConsumer(
         *TOPICS.values(),
+        *SIGNAL_TOPICS.values(),
         bootstrap_servers=settings.kafka_bootstrap,
         group_id="archiver",
         enable_auto_commit=False,

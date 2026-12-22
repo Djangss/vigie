@@ -1,12 +1,20 @@
 import subprocess
 import sys
 
+import pytest
+
 
 def test_unknown_role_rejected():
     r = subprocess.run([sys.executable, "-m", "vigie", "bogus"], capture_output=True, text=True)
     assert r.returncode == 2
     for role in ("ingest-ais", "ingest-adsb", "ingest-gdelt", "archive"):
         assert role in r.stderr
+
+
+@pytest.mark.parametrize("args", [["recompute"], ["jamming", "jamming"]])
+def test_signal_name_only_with_recompute(args):
+    r = subprocess.run([sys.executable, "-m", "vigie", *args], capture_output=True, text=True)
+    assert r.returncode == 2 and "recompute role" in r.stderr
 
 
 def test_s3_fs_strips_scheme():

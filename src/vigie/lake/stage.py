@@ -9,6 +9,7 @@ from vigie.config import Region, Settings, load_regions
 from vigie.lake.staging_sql import TABLES, excluded_sql, raw_unique_sql, select_sql
 
 LOG_COLS = "topic VARCHAR, ingest_hour TIMESTAMPTZ, raw_unique BIGINT, staged BIGINT, excluded_privacy BIGINT, skipped_type BIGINT, run_at TIMESTAMPTZ"
+GAP_COLS = "topic VARCHAR, gap_start TIMESTAMPTZ, gap_end TIMESTAMPTZ, detected_at TIMESTAMPTZ"  # source_gap, filled by checks.minute_gaps
 
 
 def raw_glob(root: str, topic: str, hour: datetime) -> str:
@@ -42,6 +43,7 @@ def ensure_tables(con: duckdb.DuckDBPyConnection, schema: str = "lake.staged", r
                     if schema.startswith("lake."):
                         raise
     con.execute(f"CREATE TABLE IF NOT EXISTS {schema}.stage_log ({LOG_COLS})")
+    con.execute(f"CREATE TABLE IF NOT EXISTS {schema}.source_gap ({GAP_COLS})")  # a dbt test reads it
 
 
 def stage_hour(

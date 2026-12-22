@@ -8,6 +8,8 @@ class Sink(Protocol):
 
     async def flush(self) -> None: ...
 
+    async def partitions(self, topic: str) -> set[int]: ...
+
 
 class KafkaSink:
     """Batched producer. send() only enqueues; a failed delivery is re-raised on the next send(),
@@ -28,6 +30,9 @@ class KafkaSink:
 
     async def stop(self) -> None:
         await self._producer.stop()  # flushes pending batches
+
+    async def partitions(self, topic: str) -> set[int]:
+        return await self._producer.partitions_for(topic)
 
     def _on_done(self, fut) -> None:
         if not fut.cancelled() and fut.exception() and self._error is None:

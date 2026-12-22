@@ -10,14 +10,10 @@ import io
 import sys
 from pathlib import Path
 
-from vigie.config import Region, load_regions
+from vigie.config import Region, load_regions, region_of
 
 ROOT = Path(__file__).parents[1]
 HEADER = ["wpi_number", "port_name", "country_code", "lat", "lon", "harbor_size", "harbor_type", "region"]
-
-
-def region_of(regions: list[Region], lat: float, lon: float) -> str:
-    return next((r.name for r in regions if r.bbox[0] <= lat <= r.bbox[2] and r.bbox[1] <= lon <= r.bbox[3]), "outside")
 
 
 def seed_csv(src: Path, regions: list[Region]) -> str:
