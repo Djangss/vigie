@@ -29,6 +29,7 @@ COLUMNS = {
     "fct_gdelt_event": "global_event_id event_time event_code event_root_code quad_class goldstein num_mentions avg_tone actor1_country actor2_country lat lon region source_url",
     "dim_sanctioned_vessel": "imo mmsi caption flag entity_type risk datasets is_sanctioned snapshot_date",
     "fct_price": "series_id obs_date value",
+    "fct_gps_jamming": "hour cell region n_aircraft n_bad n_lost_gps minutes_heard partial score level rules_version",
     "dim_port": "wpi_number port_name country_code lat lon harbor_size harbor_type region",
     "dim_region": "region ais lat_min lon_min lat_max lon_max",
 }
@@ -98,6 +99,19 @@ def make_source(path: Path) -> None:
         {"global_event_id": 10, "event_time": t(0), "event_code": "190", "lat": 55.0, "lon": 15.0},
         {"global_event_id": 10, "event_time": t(0), "event_code": "190", "lat": 55.0, "lon": 15.0},  # republished
         {"global_event_id": 11, "event_time": t(15), "event_code": "042", "lat": 55.0, "lon": 15.0},
+    ])
+    jam = {"hour": T0, "region": "baltic", "n_lost_gps": 0, "minutes_heard": 60, "rules_version": 1}
+    _rows(con, "signal_gps_jamming", [
+        {"cell": "under10", "n_aircraft": 100, "n_bad": 10, **jam},
+        {"cell": "at10", "n_aircraft": 100, "n_bad": 11, **jam},
+        {"cell": "at25", "n_aircraft": 100, "n_bad": 26, **jam},
+        {"cell": "one_bad", "n_aircraft": 5, "n_bad": 1, **jam},
+        {"cell": "few", "n_aircraft": 4, "n_bad": 4, **jam, "n_lost_gps": 3},
+        {"cell": "none", "n_aircraft": 0, "n_bad": 0, **jam, "n_lost_gps": 5, "minutes_heard": 54},
+        {"cell": "at10", "n_aircraft": 100, "n_bad": 11, **jam},  # sent twice around a restart
+        {"cell": "redone", "n_aircraft": 6, "n_bad": 0, **jam},
+        {"cell": "redone", "n_aircraft": 9, "n_bad": 0, **jam, "ingested_at": t(60)},  # a recompute replaces it
+        {"cell": "at10", "n_aircraft": 7, "n_bad": 7, **jam, "rules_version": 0},  # older rules: not shown
     ])
     con.execute("CREATE SCHEMA reference")
     con.execute("CREATE TABLE reference.sanctioned_vessel (snapshot_date DATE, entity_id VARCHAR, entity_type VARCHAR, caption VARCHAR,"
@@ -325,3 +339,15 @@ def test_dagster_failed_dbt_test_keeps_previous_file(tmp_path, monkeypatch):
     assert not res.success
     assert any("always_fails" in str(e.event_specific_data) for e in res.all_events if e.event_type_value == "STEP_FAILURE")
     assert final.read_bytes() == before
+
+
+def test_jamming_levels(db):
+    got = {c: (lv, None if sc is None else round(sc, 2), p) for c, lv, sc, p in db.execute(
+        "SELECT cell, level, score, partial FROM fct_gps_jamming").fetchall()}
+    assert got == {"under10": ("normal", 0.09, False), "at10": ("elevated", 0.1, False), "at25": ("high", 0.25, False),
+                   "one_bad": ("normal", 0.0, False), "few": ("insufficient", 0.75, False), "none": ("insufficient", None, True),
+                   "redone": ("normal", 0.0, False)}
+
+
+def test_duplicate_signal_rows_collapse(db):
+    assert db.execute("SELECT cell, n_aircraft FROM fct_gps_jamming WHERE cell IN ('at10', 'redone') ORDER BY 1").fetchall() == [("at10", 100), ("redone", 9)]

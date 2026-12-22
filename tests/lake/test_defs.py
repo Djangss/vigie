@@ -10,8 +10,9 @@ pytest.importorskip("dagster")  # lake group only
 
 from dagster import AssetMaterialization, DagsterInstance, Definitions, build_schedule_context, build_sensor_context, instance_for_test
 
-from vigie.lake.defs import lake_failure_alert, defs, lake_heartbeat, stage_schedule, staged_adsb, staged_ais, staged_gdelt
+from vigie.lake.defs import lake_failure_alert, defs, lake_heartbeat, stage_schedule, staged_adsb, staged_ais, staged_gdelt, staged_gps_jamming
 
+STAGED = (staged_ais, staged_adsb, staged_gdelt, staged_gps_jamming)
 URL = "https://kuma.example/api/push/x"
 
 
@@ -30,7 +31,7 @@ def _keys(inst, skip, partial):
         key = f"2026-11-{19 + (h + 18) // 24}-{(h + 18) % 24:02d}:00"  # 2026-11-19 18:00 .. 2026-11-20 17:00
         if key in skip:
             continue
-        for a in (staged_ais, staged_gdelt) if key in partial else (staged_ais, staged_adsb, staged_gdelt):
+        for a in STAGED if key not in partial else [a for a in STAGED if a is not staged_adsb]:
             inst.report_runless_asset_event(AssetMaterialization(asset_key=a.key, partition=key))
     ctx = build_schedule_context(instance=inst, instance_ref=inst.get_ref(), repository_def=defs.get_repository_def(),
                                  scheduled_execution_time=datetime(2026, 11, 20, 18, 20, tzinfo=UTC))
@@ -228,3 +229,12 @@ def test_history_job_wired():
     assert history_job.name not in {s.job_name for s in defs.schedules}
     keys = {k.name for c in defs.asset_checks for k in c.check_keys if k.asset_key.path == ["staged_adsb_history"]}
     assert keys == {"reconciles", "no_duplicate_offsets"}
+
+
+def test_signals_staged_hourly_without_feed_checks():
+    """In the hourly job, with balance checks only: minute gaps of a sparse topic would be false outages in source_gap."""
+    repo = defs.get_repository_def()
+    keys = {k.to_user_string() for k in repo.get_job("stage_job").asset_layer.executable_asset_keys}
+    assert "staged_signal_gps_jamming" in keys
+    names = {k.name for k in repo.asset_graph.asset_check_keys if k.asset_key == staged_gps_jamming.key}
+    assert names == {"reconciles", "no_duplicate_offsets"}

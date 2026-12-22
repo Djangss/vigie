@@ -22,6 +22,20 @@ models:
     columns:
       - {name: global_event_id, data_tests: [unique, not_null]}
       - {name: event_time, data_tests: [not_null]}
+  - name: fct_gps_jamming
+    description: >
+      Hourly H3 (resolution 4) cells with the number of aircraft that report poor GPS accuracy. An observation, not proof of
+      jamming. The score leaves out aircraft that lost GPS completely (n_lost_gps), so read both. Thresholds: docs/signals-2026-12.md.
+    columns:
+      - {name: hour, data_tests: [not_null]}
+      - {name: cell, data_tests: [not_null]}
+      - {name: region, data_tests: [not_null]}
+      - {name: n_aircraft, description: "Airborne aircraft with a GPS position and an accuracy value", data_tests: [not_null]}
+      - {name: n_bad, description: "Of those, aircraft with nac_p < 8 in at least half of their reports", data_tests: [not_null]}
+      - {name: n_lost_gps, description: "Other aircraft located only by ground stations after losing GPS", data_tests: [not_null]}
+      - {name: partial, description: "True when the region was heard in fewer than 55 minutes of the hour"}
+      - {name: score, description: "(n_bad - 1) / n_aircraft, not below 0; null without aircraft"}
+      - {name: level, data_tests: [not_null, accepted_values: {arguments: {values: [insufficient, normal, elevated, high]}}]}
   - name: fct_price
     columns:
       - {name: series_id, data_tests: [not_null]}

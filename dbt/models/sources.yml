@@ -9,6 +9,7 @@ sources:
       - name: adsb_state
       - name: adsb_history
       - name: gdelt_event
+      - name: signal_gps_jamming
   - name: reference
     database: lake
     schema: reference

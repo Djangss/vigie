@@ -69,6 +69,7 @@ def _staged(topic: str, name: str | None = None):
 
 
 staged_ais, staged_adsb, staged_gdelt = (_staged(t) for t in ("raw.ais", "raw.adsb", "raw.gdelt"))
+staged_gps_jamming = _staged("signal.gps_jamming", "staged_signal_gps_jamming")
 staged_adsb_history = _staged("history.adsb", "staged_adsb_history")  # one-off gap backfill: run by a Dagster backfill
 
 
@@ -98,7 +99,7 @@ def _checks(a, topic: str, balance_only: bool = False):
         check("no_duplicate_offsets", True)(lambda con, h: (all(no_duplicate_offsets(con, t, h) for t in tables), {})),
         check("volume_ok")(lambda con, h: (volume_ok(con, topic, h), {} if has_stage_log(con, topic, h) else {"note": "no stage_log row"})),
     ]
-    if balance_only:  # history: volume, minute gaps and drift describe a live feed, not a backfill
+    if balance_only:  # history, signals: volume, minute gaps and drift describe a live feed
         return out[:2]
     if topic != "raw.gdelt":  # GDELT publishes every 15 min: minute gaps are meaningless
         out.append(check("minute_gaps")(lambda con, h: (
@@ -111,9 +112,12 @@ def _checks(a, topic: str, balance_only: bool = False):
 
 checks = [c for a, t in ((staged_ais, "raw.ais"), (staged_adsb, "raw.adsb"), (staged_gdelt, "raw.gdelt")) for c in _checks(a, t)]
 checks += _checks(staged_adsb_history, "history.adsb", balance_only=True)
+checks += _checks(staged_gps_jamming, "signal.gps_jamming", balance_only=True)
+
+HOURLY_STAGED = [staged_ais, staged_adsb, staged_gdelt, staged_gps_jamming]
 
 # in-process: one DuckDB at a time in the 3g daemon container, and no concurrent Iceberg commits within a run
-stage_job = define_asset_job("stage_job", selection=[staged_ais, staged_adsb, staged_gdelt],
+stage_job = define_asset_job("stage_job", selection=HOURLY_STAGED,
                              partitions_def=HOURLY, executor_def=in_process_executor)
 history_job = define_asset_job("history_job", selection=[staged_adsb_history], partitions_def=HOURLY,
                                executor_def=in_process_executor)  # no schedule
@@ -125,7 +129,7 @@ def stage_schedule(context: ScheduleEvaluationContext):
     hours = [h for h in trailing_hours(context.scheduled_execution_time or datetime.now(UTC), 24) if h >= HOURLY.start]
     keys = [h.strftime("%Y-%m-%d-%H:%M") for h in hours]
     # older hours of the last 24 h only if never staged: every run for them failed while in the window (#9)
-    staged = [context.instance.get_materialized_partitions(a.key) for a in (staged_ais, staged_adsb, staged_gdelt)]
+    staged = [context.instance.get_materialized_partitions(a.key) for a in HOURLY_STAGED]
     for key in keys[:6] + [k for k in keys[6:] if not all(k in s for s in staged)]:
         yield RunRequest(run_key=key, partition_key=key)  # run_key dedupe is per tick
 
@@ -265,7 +269,7 @@ def lake_failure_alert(context) -> None:
 
 
 defs = Definitions(
-    assets=[staged_ais, staged_adsb, staged_gdelt, staged_adsb_history, modeled, lake_maintenance, ref_opensanctions, ref_fred],
+    assets=[*HOURLY_STAGED, staged_adsb_history, modeled, lake_maintenance, ref_opensanctions, ref_fred],
     asset_checks=checks,
     jobs=[stage_job, dbt_job, maintenance_job, reference_job, history_job],
     schedules=[stage_schedule, dbt_schedule, maintenance_schedule, reference_schedule],
