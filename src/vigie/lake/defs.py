@@ -175,7 +175,8 @@ REFERENCE = yaml.safe_load((Path(__file__).parents[3] / "config/reference.yaml")
 
 
 def _get(url: str) -> str:
-    r = httpx.get(url, follow_redirects=True, timeout=60, headers={"User-Agent": "vigie/0.1"})
+    # default httpx agent: FRED's edge hangs or refuses some unknown agents (see ops-log 2026-12-22)
+    r = httpx.get(url, follow_redirects=True, timeout=60)
     r.raise_for_status()  # non-200 fails the run, which alerts
     return r.text
 

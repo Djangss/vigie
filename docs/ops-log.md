@@ -158,3 +158,25 @@ Rerun procedure for another window (for example a pre-launch baseline):
 5. Add a row for the new window to `dbt/seeds/adsb_history_window.csv` (the macro accepts several rows; inside a
    window dbt reads history only, so never cover hours where live data is better). Rsync, then
    `up -d --build lake-daemon lake-web` (the image copies `dbt/`), then run `dbt_job` by hand.
+
+## 2026-12-22: FRED refuses the daily fetch for days at a time
+
+`reference_job` failed on 18 of 33 runs between 2026-11-21 and 2026-12-21, always in `ref_fred`.
+`ref_opensanctions` succeeded in every run.
+
+| Runs (16:30 UTC) | Failure in `ref_fred` |
+|---|---|
+| 2026-11-26 | S3 `NETWORK_CONNECTION` error while listing the raw key |
+| 2026-11-28 to 2026-12-11 (14 days) | FRED read timeout after 60 s |
+| 2026-12-19 to 2026-12-21 (3 days) | FRED 403 Forbidden, at once |
+
+- **Impact:** no price snapshot for those 18 days. `fct_price` reads the latest snapshot, which holds the full
+  series, so prices recover on the next success. Only the daily vintages are lost. Do not backfill them: today's
+  file is not what FRED served on those dates.
+- **Cause:** filtering on FRED's side; the exact trigger is not proven. On 2026-12-22 around 11:00 UTC, `curl` from
+  the node with the agent `vigie/0.1` hung 3 times out of 3 and with `python-httpx/0.28.1` got 200 3 times out of 3.
+  `httpx` in the lake container got 200 with both agents.
+- **Mitigation:** `ref_fred` and `ref_opensanctions` now send the default `httpx` agent. The retries of 85deca6
+  (about 14 min in total) only help with short failures such as 2026-11-26. Longer retries are not an option: with
+  `max_concurrent_runs: 1`, a waiting run blocks staging.
+- **If the failures continue:** use the official FRED API, which needs a free key.
