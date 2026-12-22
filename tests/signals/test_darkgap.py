@@ -70,6 +70,13 @@ def test_opens_at_120_minutes_not_before():
     assert (gap["start_lat"], gap["start_lon"], gap["gap_end"], gap["end_uncertain"]) == (*HERE, None, False)
 
 
+def test_late_return_closes_just_under_two_hours():  # dbt accepts from 118 min: fixes may be MAX_AGE older than the clock
+    last, back = 30 * MIN, 30 * MIN + 119 * MIN + 55
+    got = feed([*sail(V, 0, last), *alive(0, last + 125 * MIN, every=10), fix(V, back, ingested=last + 121 * MIN)])
+    assert [g["event"] for g in got] == ["opened", "closed"]
+    assert got[1]["gap_end"] == "2026-12-01T02:29:55Z"
+
+
 @pytest.mark.parametrize("events", [
     [static(V), *(fix(V, s * MIN, sog=0.2) for s in range(0, 31, 5))],
     [static(V), *(fix(V, s * MIN, sog=None) for s in range(0, 31, 5))],

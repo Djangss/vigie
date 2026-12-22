@@ -57,7 +57,7 @@ FROM moving m GROUP BY cell HAVING vessel_days >= {MIN_VESSEL_DAYS} ORDER BY cel
 
 def main(db: str, out: str) -> None:
     con = duckdb.connect(db, read_only=True)
-    con.execute("LOAD h3")
+    con.execute("INSTALL h3 FROM community; LOAD h3")
     con.execute(SQL.format(out=out))
 
 

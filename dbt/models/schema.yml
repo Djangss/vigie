@@ -30,15 +30,15 @@ models:
       - {name: hour, data_tests: [not_null]}
       - {name: cell, data_tests: [not_null]}
       - {name: region, data_tests: [not_null]}
-      - {name: n_aircraft, description: "Airborne aircraft with a GPS position and an accuracy value", data_tests: [not_null]}
+      - {name: n_aircraft, description: "Airborne aircraft with a GPS position and an accuracy value, without those that only report poorly for 24 h", data_tests: [not_null]}
       - {name: n_bad, description: "Of those, aircraft with nac_p < 8 in at least half of their reports", data_tests: [not_null]}
       - {name: n_lost_gps, description: "Other aircraft located only by ground stations after losing GPS", data_tests: [not_null]}
-      - {name: partial, description: "True when the region was heard in fewer than 55 minutes of the hour"}
+      - {name: partial, description: "True when the region was silent in at least one 5-minute slot of the hour"}
       - {name: score, description: "(n_bad - 1) / n_aircraft, not below 0; null without aircraft"}
       - {name: level, data_tests: [not_null, accepted_values: {arguments: {values: [insufficient, normal, elevated, high]}}]}
   - name: fct_ais_gap
     description: >
-      Gaps of 2 h or more in the AIS transmissions of moving commercial vessels (ship types 60 to 89). An observation: a gap can
+      Gaps of about 2 h or more in the AIS transmissions of moving commercial vessels (ship types 60 to 89). An observation: a gap can
       be lost reception, and says nothing about intent. Read confidence and reason first. Rules: docs/signals-2026-12.md.
     columns:
       - {name: mmsi, data_tests: [not_null]}
@@ -49,7 +49,7 @@ models:
       - {name: end_uncertain, description: "True when the feed failed during the gap: the vessel may have come back earlier"}
       - {name: confidence, description: "How unlikely it is that lost reception explains the gap", data_tests: [not_null, accepted_values: {arguments: {values: [high, medium, low]}}]}
       - {name: reason, data_tests: [not_null, accepted_values: {arguments: {values: [leaving_area, coverage_unknown, coverage_edge, co_silence, coverage_good, coverage_mixed, few_neighbours]}}]}
-      - {name: habitual_rate, description: "Gaps per vessel-day in this cell, 2026-11-17 to 2026-12-16; null for a cell without enough traffic"}
+      - {name: habitual_rate, description: "(gaps + 1) / (vessel-days + 2) in this cell, 2026-11-17 to 2026-12-16; null for a cell without enough traffic"}
       - {name: n_neighbours, description: "Commercial vessels heard nearby around gap_start"}
       - {name: n_co_silent, description: "Commercial vessels nearby that went silent at about the same time"}
   - name: fct_price

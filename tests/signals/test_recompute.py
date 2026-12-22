@@ -82,6 +82,12 @@ async def test_missing_archive_records_fail(tmp_path):
     assert not list(Path(tmp_path).glob("s/*"))
 
 
+async def test_missing_first_records_fail(tmp_path):
+    archive(tmp_path / "raw", make_log(), skip=lambda r: r.partition == 1 and r.offset < 40)
+    with pytest.raises(SnapshotError, match="offsets 0 to 39"):
+        await rerun(tmp_path / "s", tmp_path / "raw", HANDOVER, MemorySink())
+
+
 async def test_empty_archive_fails(tmp_path):
     (tmp_path / "raw/raw.adsb").mkdir(parents=True)
     with pytest.raises(SnapshotError, match="no raw.adsb objects"):

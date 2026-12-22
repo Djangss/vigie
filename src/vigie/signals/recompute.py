@@ -43,8 +43,8 @@ def iter_raw(fs: FileSystem, bucket: str, topic: str, end: datetime, start: date
             for p, o, ts, value in sorted(row for rows in pool.map(read, group) for row in rows):
                 if o < following.get(p, 0):
                     continue  # the archiver is at-least-once
-                if p in following and o > following[p]:
-                    raise SnapshotError(f"{topic}/{p}: offsets {following[p]} to {o - 1} are missing from the archive, found at {hour}")
+                if o > following.get(p, 0 if start is None else o):  # the archive begins at offset 0
+                    raise SnapshotError(f"{topic}/{p}: offsets {following.get(p, 0)} to {o - 1} are missing from the archive, found at {hour}")
                 following[p] = o + 1
                 yield to_record(topic, p, o, None, value.encode(), round(ts.timestamp() * 1000))  # exactly what live builds
 

@@ -31,7 +31,7 @@ def is_private(ac: dict) -> bool:
 
 
 def _new_hour() -> dict[str, dict]:
-    # heard: region -> bitmask of minutes; region: cell -> region; seen: hex -> event times;
+    # heard: region -> bitmask of 5-minute slots; region: cell -> region; seen: hex -> event times;
     # scored: cell -> hex -> [reports, bad reports]; lost: cell -> {hex: 1}
     return {"heard": {}, "region": {}, "seen": {}, "scored": {}, "lost": {}}
 
@@ -82,7 +82,7 @@ class Jamming:
         if region == "outside":
             return
         h = self.hours.setdefault(start, _new_hour())
-        h["heard"][region] = h["heard"].get(region, 0) | 1 << (t - start) // 60_000
+        h["heard"][region] = h["heard"].get(region, 0) | 1 << (t - start) // 300_000  # one polling sweep takes nearly 3 min
         lost = kind == "mlat" and had_gps  # ground stations still place it, its own GPS position is gone
         if bad and (hex_ not in self.last_good or t - self.last_good[hex_] > GOOD_FOR):
             return  # never known to report well: probably its equipment
@@ -120,7 +120,7 @@ class Jamming:
         return {
             "cell": cell, "region": region, "n_aircraft": len(scored), "n_bad": sum(2 * b >= n for n, b in scored.values()),
             "n_lost_gps": len(h["lost"].get(cell, {}).keys() - scored.keys()),
-            "minutes_heard": h["heard"][region].bit_count(), "rules_version": self.rules_version,
+            "minutes_heard": 5 * h["heard"][region].bit_count(), "rules_version": self.rules_version,
         }
 
     def dump(self) -> dict:

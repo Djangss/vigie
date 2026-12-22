@@ -4,7 +4,7 @@ x-vigie: &vigie
   image: vigie:latest
   build: {context: .., dockerfile: deploy/Dockerfile, target: vigie}
   env_file: .env
-  environment:
+  environment: &vigie-env
     KAFKA_BOOTSTRAP: redpanda:9092
     STATE_DIR: /state
     REGIONS_PATH: /app/config/regions.yaml
@@ -51,9 +51,17 @@ services:
   ingest-adsb: {<<: *vigie, command: ["ingest-adsb"]}
   ingest-gdelt: {<<: *vigie, command: ["ingest-gdelt"], volumes: [state:/state]}
   archive: {<<: *vigie, command: ["archive"]}
-  # Derived signals (docs/signals-2026-12.md). First start: `vigie recompute <signal>`; without a snapshot they stop with an error.
+  # Derived signals (docs/signals-2026-12.md). Run `recompute` before the first start: without a snapshot they exit, and restart in a loop.
   jamming: {<<: *vigie, command: ["jamming"], volumes: [state:/state]}
   darkgap: {<<: *vigie, command: ["darkgap"], volumes: [state:/state]}
+  recompute:  # one-off: docker compose run --rm --no-deps recompute recompute <jamming|darkgap>
+    <<: *vigie
+    profiles: [recompute]
+    environment: {<<: *vigie-env, ARROW_DEFAULT_MEMORY_POOL: system, MALLOC_ARENA_MAX: "2"}
+    volumes: [state:/state]
+    restart: "no"
+    mem_limit: 512m
+    cpus: 1
 
   # Lakehouse (P2a). Internal network only: nothing published, no catalog authn.
   catalog-db:

@@ -46,7 +46,7 @@ def good(n, at=60, prefix="g", **k):
 def test_counts_and_payload():
     (cell,) = feed([*good(4), env("b", 60), env("b", 70, nac=0), env("b", 80, nac=0)])
     assert cell == {"hour": "2026-12-01T12:00:00Z", "cell": h3.latlng_to_cell(*HERE, 4), "region": "baltic", "n_aircraft": 5,
-                    "n_bad": 1, "n_lost_gps": 0, "minutes_heard": 1, "rules_version": 1}
+                    "n_bad": 1, "n_lost_gps": 0, "minutes_heard": 5, "rules_version": 1}
 
 
 def test_duplicate_report_counted_once():
@@ -104,7 +104,12 @@ def test_row_from_the_future_dropped():
 def test_minutes_heard_is_region_wide():
     elsewhere = [env("x", 60 * m, pos=(60.0, 25.0)) for m in range(10, 40)]
     (c,) = feed([*good(5), *elsewhere, *[env("y", 60 * m, pos=(34.0, 30.0)) for m in range(40, 50)]])
-    assert c["minutes_heard"] == 31
+    assert c["minutes_heard"] == 35  # 5-minute slots: 00 and 10 to 35
+
+
+def test_normal_polling_hears_the_whole_hour():  # one sweep takes over 156 s, so whole minutes are always missing
+    (c,) = feed([*good(5), *[env("x", s) for s in range(0, 3600, 160)]])
+    assert c["minutes_heard"] == 60
 
 
 @pytest.mark.parametrize("ac", [{}, *({"dbFlags": v} for v in (0, 1, 4, 8, 12, "x", None))])

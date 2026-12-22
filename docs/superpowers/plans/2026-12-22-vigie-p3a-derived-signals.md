@@ -8,6 +8,8 @@
 
 **Addition while building:** dark-gap rule 2b, partial outage. From 2026-12-19 14:05 the AIS feed kept sending but lost two thirds of the Baltic vessels. Rule 2 cannot see that, and 262 false gaps started in that hour. See `docs/signals-2026-12.md`. A gap also waits to open while its region has been quiet for a minute, because an outage may be starting.
 
+**Changed after review:** `minutes_heard` counts 5-minute slots, and `partial` means under 60. A polling sweep takes nearly 3 min, so the planned limit of 55 separate minutes flagged most normal hours.
+
 **Kill test:** run against a real Redpanda broker with `SIGKILL` and a 256 MB cgroup limit, not with `docker kill`, because Docker did not start on the development machine.
 
 **Goal:** Compute two signals live and make them queryable in the lakehouse: hourly GPS-jamming cells from ADS-B integrity fields, and gaps in the AIS transmissions of commercial vessels.
@@ -347,7 +349,7 @@ async def run_signal(settings, signal, sink, hb, consumer_factory=None, fresh=Fa
 
 ### Task 9: Deployment (separate approval)
 
-- [ ] Ask the owner before each of these: syncing the code, rebuilding the image, creating the topics, restarting the archiver, running the first recompute, starting the two services, and creating the two Kuma monitors.
+- [ ] Ask the owner before each of these: syncing the code, rebuilding the `vigie` and `vigie-lake` images, recreating `lake-daemon` and `lake-web`, creating the topics, restarting the archiver, running the first recompute, starting the two services, and creating the two Kuma monitors.
 - [ ] Start only the named services, with `docker compose up -d --no-deps <service>`. The ingesters share the `vigie:latest` image, so a plain `up -d` would recreate them and cut the feeds. They take the new image the next time they are recreated.
 - [ ] Watch for 24 h. Record memory and lag in the document, and check that both tables fill and both heartbeats arrive.
 

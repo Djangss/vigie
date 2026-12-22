@@ -108,7 +108,7 @@ def make_source(path: Path) -> None:
         {"cell": "at25", "n_aircraft": 100, "n_bad": 26, **jam},
         {"cell": "one_bad", "n_aircraft": 5, "n_bad": 1, **jam},
         {"cell": "few", "n_aircraft": 4, "n_bad": 4, **jam, "n_lost_gps": 3},
-        {"cell": "none", "n_aircraft": 0, "n_bad": 0, **jam, "n_lost_gps": 5, "minutes_heard": 54},
+        {"cell": "none", "n_aircraft": 0, "n_bad": 0, **jam, "n_lost_gps": 5, "minutes_heard": 55},
         {"cell": "at10", "n_aircraft": 100, "n_bad": 11, **jam},  # sent twice around a restart
         {"cell": "redone", "n_aircraft": 6, "n_bad": 0, **jam},
         {"cell": "redone", "n_aircraft": 9, "n_bad": 0, **jam, "ingested_at": t(60)},  # a recompute replaces it
@@ -122,6 +122,7 @@ def make_source(path: Path) -> None:
         {"mmsi": 1, "event": "opened", "gap_start": t(0), **gap, "ingested_at": t(400)},  # sent again later by a recompute
         {"mmsi": 1, "event": "closed", "gap_start": t(0), **gap, **end, "ingested_at": t(150)},  # sent twice around a restart
         {"mmsi": 1, "event": "opened", "gap_start": t(300), **gap, "ingested_at": t(420)},
+        {"mmsi": 3, "event": "closed", "gap_start": t(0), **gap, **end, "gap_end": t(119), "ingested_at": t(121)},  # its last fix arrived late
         {"mmsi": 2, "event": "opened", "gap_start": t(0), **gap, "ingested_at": t(120)},
         {"mmsi": 2, "event": "expired", "gap_start": t(0), **gap, "ingested_at": t(7 * 1440)},
         {"mmsi": 3, "event": "opened", "gap_start": t(0), **gap, "rules_version": 0, "ingested_at": t(120)},  # older rules: not shown
@@ -368,7 +369,7 @@ def test_duplicate_signal_rows_collapse(db):
 
 def test_gap_events_fold_to_one_row(db):
     got = db.execute("SELECT mmsi, gap_start, gap_end, status, duration_min FROM fct_ais_gap ORDER BY 1, 2").fetchall()
-    assert got == [(1, t(0), t(150), "closed", 150), (1, t(300), None, "open", None), (2, t(0), None, "expired", None)]
+    assert got == [(1, t(0), t(150), "closed", 150), (1, t(300), None, "open", None), (2, t(0), None, "expired", None), (3, t(0), t(119), "closed", 119)]
 
 
 def test_expired_gap_has_no_end(db):

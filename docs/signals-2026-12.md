@@ -13,12 +13,12 @@ One row per hour and H3 resolution 4 cell (about 1,770 km²).
 | Rule | Value |
 |---|---|
 | Aircraft that count | Airborne, `type = adsb_icao`, with `nac_p`; PIA and LADD aircraft dropped, as in staging |
-| Bad report | `nac_p < 8`, and the same aircraft reported 8 or more in the previous 24 h |
+| Bad report | `nac_p < 8`, and the same aircraft reported 8 or more in the previous 24 h. Without that, the report is ignored, and an aircraft with no other report is not counted |
 | Bad aircraft | At least half of its reports in that cell and hour are bad |
 | Row emitted | 5 or more aircraft, counting `n_lost_gps` |
 | `score` | `(n_bad - 1) / n_aircraft`, not below 0 |
 | `level` | `insufficient` under 5 aircraft; `high` from 25 %; `elevated` from 10 %, both with 2 or more bad aircraft; else `normal` |
-| `partial` | The region was heard in fewer than 55 minutes of the hour |
+| `partial` | The region was silent in at least one 5-minute slot of the hour. `minutes_heard` counts 5 min per slot |
 | Late reports | Dropped once the hour is closed, 120 s after its end |
 
 Read `score` together with `n_lost_gps`. An aircraft that loses GPS completely disappears from `n_aircraft` and is only
@@ -29,7 +29,7 @@ mostly in the Baltic.
 
 - Aircraft with a faulty receiver that works now and then: the 24 h rule only removes those that never report well.
 - Few aircraft in a cell: with 5 to 10 aircraft, two bad ones are enough for `elevated`.
-- Each aircraft is polled every 120 s, so it often has one or two reports in a cell. One bad report can make it bad.
+- Each aircraft is polled about every 3 min, so it often has one or two reports in a cell. One bad report can make it bad.
 - A cell shows where the aircraft was, not where the interference comes from.
 - No signal from 2026-11-16 23:00 to 2026-11-17 12:00: the backfilled history has no `type` field.
 
@@ -74,11 +74,11 @@ most common cause, so read `confidence` and `reason` before anything else.
 | Vessels | Ship types 60 to 89 (passenger, cargo, tanker) from their last static message. No other vessel is stored, not even in memory |
 | Under way | 3 to 40 kn at the last position, and 5 or more positions in the hour before it |
 | Opens | After 120 min of silence. The evidence is fixed at that moment and never updated |
-| Closes | At the next position: `gap_end`, end position, `distance_nm`, `implied_speed_kn` |
+| Closes | At the next position, which may be up to 2 min old, so the shortest gap is 118 min: `gap_end`, end position, `distance_nm`, `implied_speed_kn` |
 | Expires | After 7 days without a position: `status = expired`, no end |
 | Outage | No position in a region for 5 min: silences that overlap it open no gap, and vessels must qualify again |
 | Partial outage | In a 30 min window, 20 or more vessels of a region, and at least 25 % of its fleet, fall silent for an hour: silences that start in the window open no gap |
-| `end_uncertain` | One of these two outages happened during the gap, so the vessel may have come back unheard |
+| `end_uncertain` | One of these two outages happened during the gap, so the vessel may have come back unheard. A partial outage is recognised about an hour after it starts: a gap that closes before that is not flagged |
 
 `confidence` comes from the first condition that applies:
 
@@ -92,7 +92,7 @@ most common cause, so read `confidence` and `reason` before anything else.
 | `coverage_mixed` | 3 or more neighbours heard, `habitual_rate` 0.05 to 0.15 | medium |
 | `few_neighbours` | 1 or 2 neighbours and `habitual_rate` under 0.05; otherwise | medium; low |
 
-`habitual_rate` is the number of silences of an hour or more per vessel-day in the cell, from `config/ais_coverage.csv`: 1,023 cells,
+`habitual_rate` is `(silences of an hour or more + 1) / (vessel-days + 2)` in the cell, from `config/ais_coverage.csv`: 1,023 cells,
 trained on 2026-11-17 to 2026-12-16 with `ops/ais_coverage.py`, without the silences that an outage explains.
 
 ### Real data, 2026-12-18 to 20
@@ -120,14 +120,14 @@ The 32 closed `high` gaps cover a median of 57 nm, at an implied speed of 14 kn 
 
 ### Known false positives and limits
 
-- About 85 % of the gaps are `low`. Most are at the edge of receiver coverage. Do not count them as events.
+- 85 to 90 % of the gaps are `low`. Most are at the edge of receiver coverage. Do not count them as events.
 - A single receiver that stops can silence vessels that no neighbour shares. `co_silence` catches it only with 2 or more others.
 - A real event that silences a quarter of a region at once, for example strong interference, looks like a partial outage and
   gives no gaps. On 2026-12-18 at 07:09 the rule dropped 61 of 240 Black Sea vessels. We do not know which of the two it was.
 - During a long partial outage, vessels that are still heard are judged with fewer neighbours.
 - A vessel that switches to a wrong MMSI shows a gap under its own MMSI.
 - `confidence` for gaps between 2026-11-17 and 2026-12-16 uses a coverage file trained on the same days.
-- `fct_ais_gap_not_an_outage` warns when a gap overlaps an AIS row of `source_gap`. A loss in the archiver can also cause that.
+- `fct_ais_gap_not_an_outage` warns when the first 2 h of a gap overlap an AIS row of `source_gap`. A loss in the archiver can also cause that.
 
 ## Running the services
 
@@ -155,8 +155,9 @@ snapshot from which the live service resumes. Use it for the first start, after 
 service refuses to start.
 
 1. Stop the live service of that signal. It would overwrite the snapshot.
-2. Run the recompute in a one-off container. It needs `ARROW_DEFAULT_MEMORY_POOL=system` and `MALLOC_ARENA_MAX=2`: without
-   them the allocator keeps freed memory, and the process grows from 216 MB to 540 MB.
+2. Run the recompute, from `deploy/`, once the signal topics exist: `docker compose run --rm --no-deps recompute recompute jamming`
+   (or `darkgap`). The service has a limit of 512 MB. It also sets `ARROW_DEFAULT_MEMORY_POOL=system` and `MALLOC_ARENA_MAX=2`:
+   without them the allocator keeps freed memory, and the process grows from 216 MB to 540 MB.
 3. Start the live service. It continues at the next Kafka record, which must be at most 7 days old.
 
 The recompute stops with an error if the archive misses an offset. On 2026-12-22 it missed none: 25,371,230 ADS-B and

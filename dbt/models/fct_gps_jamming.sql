@@ -1,5 +1,5 @@
 -- a restart can send a result twice and a recompute sends all of them again: the last one sent wins
-select hour, cell, region, n_aircraft, n_bad, n_lost_gps, minutes_heard, minutes_heard < 55 as partial,
+select hour, cell, region, n_aircraft, n_bad, n_lost_gps, minutes_heard, minutes_heard < 60 as partial,
     greatest(n_bad - 1, 0) / nullif(n_aircraft, 0)::double as score,
     case
         when n_aircraft < 5 then 'insufficient'
