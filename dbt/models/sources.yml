@@ -10,6 +10,8 @@ sources:
       - name: adsb_history
       - name: gdelt_event
       - name: signal_gps_jamming
+      - name: signal_ais_gap
+      - name: source_gap
   - name: reference
     database: lake
     schema: reference

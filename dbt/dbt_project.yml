@@ -7,6 +7,7 @@ flags:
 # signal rules shown in the modeled layer: same value as rules_version in src/vigie/signals (tested)
 vars:
   jamming_rules_version: 1
+  darkgap_rules_version: 1
 # tables only: a view would bake in the build file's catalog and break after the rename into place
 models:
   vigie:

@@ -30,6 +30,7 @@ COLUMNS = {
     "dim_sanctioned_vessel": "imo mmsi caption flag entity_type risk datasets is_sanctioned snapshot_date",
     "fct_price": "series_id obs_date value",
     "fct_gps_jamming": "hour cell region n_aircraft n_bad n_lost_gps minutes_heard partial score level rules_version",
+    "fct_ais_gap": "mmsi gap_start gap_end status duration_min region start_lat start_lon start_sog start_cog end_lat end_lon end_region distance_nm implied_speed_kn end_uncertain confidence reason habitual_rate n_neighbours n_co_silent rules_version",
     "dim_port": "wpi_number port_name country_code lat lon harbor_size harbor_type region",
     "dim_region": "region ais lat_min lon_min lat_max lon_max",
 }
@@ -112,6 +113,18 @@ def make_source(path: Path) -> None:
         {"cell": "redone", "n_aircraft": 6, "n_bad": 0, **jam},
         {"cell": "redone", "n_aircraft": 9, "n_bad": 0, **jam, "ingested_at": t(60)},  # a recompute replaces it
         {"cell": "at10", "n_aircraft": 7, "n_bad": 7, **jam, "rules_version": 0},  # older rules: not shown
+    ])
+    gap = {"start_lat": 55.0, "start_lon": 15.0, "start_sog": 11.0, "start_cog": 90.0, "confidence": "high", "reason": "coverage_good",
+           "habitual_rate": 0.01, "n_neighbours": 9, "n_co_silent": 0, "end_uncertain": False, "rules_version": 1}
+    end = {"gap_end": t(150), "end_lat": 55.5, "end_lon": 15.0, "end_region": "baltic", "distance_nm": 30.0, "implied_speed_kn": 12.0}
+    _rows(con, "signal_ais_gap", [
+        {"mmsi": 1, "event": "closed", "gap_start": t(0), **gap, **end, "ingested_at": t(151)},
+        {"mmsi": 1, "event": "opened", "gap_start": t(0), **gap, "ingested_at": t(400)},  # sent again later by a recompute
+        {"mmsi": 1, "event": "closed", "gap_start": t(0), **gap, **end, "ingested_at": t(150)},  # sent twice around a restart
+        {"mmsi": 1, "event": "opened", "gap_start": t(300), **gap, "ingested_at": t(420)},
+        {"mmsi": 2, "event": "opened", "gap_start": t(0), **gap, "ingested_at": t(120)},
+        {"mmsi": 2, "event": "expired", "gap_start": t(0), **gap, "ingested_at": t(7 * 1440)},
+        {"mmsi": 3, "event": "opened", "gap_start": t(0), **gap, "rules_version": 0, "ingested_at": t(120)},  # older rules: not shown
     ])
     con.execute("CREATE SCHEMA reference")
     con.execute("CREATE TABLE reference.sanctioned_vessel (snapshot_date DATE, entity_id VARCHAR, entity_type VARCHAR, caption VARCHAR,"
@@ -351,3 +364,12 @@ def test_jamming_levels(db):
 
 def test_duplicate_signal_rows_collapse(db):
     assert db.execute("SELECT cell, n_aircraft FROM fct_gps_jamming WHERE cell IN ('at10', 'redone') ORDER BY 1").fetchall() == [("at10", 100), ("redone", 9)]
+
+
+def test_gap_events_fold_to_one_row(db):
+    got = db.execute("SELECT mmsi, gap_start, gap_end, status, duration_min FROM fct_ais_gap ORDER BY 1, 2").fetchall()
+    assert got == [(1, t(0), t(150), "closed", 150), (1, t(300), None, "open", None), (2, t(0), None, "expired", None)]
+
+
+def test_expired_gap_has_no_end(db):
+    assert db.execute("SELECT status, gap_end, end_lat, end_region, distance_nm FROM fct_ais_gap WHERE mmsi = 2").fetchall() == [("expired", None, None, None, None)]

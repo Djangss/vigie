@@ -70,6 +70,7 @@ def _staged(topic: str, name: str | None = None):
 
 staged_ais, staged_adsb, staged_gdelt = (_staged(t) for t in ("raw.ais", "raw.adsb", "raw.gdelt"))
 staged_gps_jamming = _staged("signal.gps_jamming", "staged_signal_gps_jamming")
+staged_ais_gap = _staged("signal.ais_gap", "staged_signal_ais_gap")
 staged_adsb_history = _staged("history.adsb", "staged_adsb_history")  # one-off gap backfill: run by a Dagster backfill
 
 
@@ -113,8 +114,9 @@ def _checks(a, topic: str, balance_only: bool = False):
 checks = [c for a, t in ((staged_ais, "raw.ais"), (staged_adsb, "raw.adsb"), (staged_gdelt, "raw.gdelt")) for c in _checks(a, t)]
 checks += _checks(staged_adsb_history, "history.adsb", balance_only=True)
 checks += _checks(staged_gps_jamming, "signal.gps_jamming", balance_only=True)
+checks += _checks(staged_ais_gap, "signal.ais_gap", balance_only=True)
 
-HOURLY_STAGED = [staged_ais, staged_adsb, staged_gdelt, staged_gps_jamming]
+HOURLY_STAGED = [staged_ais, staged_adsb, staged_gdelt, staged_gps_jamming, staged_ais_gap]
 
 # in-process: one DuckDB at a time in the 3g daemon container, and no concurrent Iceberg commits within a run
 stage_job = define_asset_job("stage_job", selection=HOURLY_STAGED,

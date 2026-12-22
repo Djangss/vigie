@@ -129,7 +129,8 @@ class DarkGap:
         self._find_mass_silence(clock, down)
         for mmsi, tr in list(self.tracks.items()):
             if clock - tr["t"] >= GAP and tr["region"] not in down:
-                self._try_open(mmsi, tr, clock, out)
+                if clock - self.region_last[tr["region"]] < MINUTE:  # quiet region: an outage may be starting, wait for its next position
+                    self._try_open(mmsi, tr, clock, out)
                 if clock - tr["t"] >= KEEP:
                     del self.tracks[mmsi]
         for mmsi, g in list(self.open.items()):

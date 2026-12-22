@@ -10,12 +10,18 @@ TABLES = {
     "adsb_history": "history.adsb",  # adsb.lol history backfill, same payload shape as live (ops/adsblol_history.py)
     "gdelt_event": "raw.gdelt",
     "signal_gps_jamming": "signal.gps_jamming",
+    "signal_ais_gap": "signal.ais_gap",
 }
 
 # results of vigie.signals: flat payloads that already carry their region; rows without the first column are not staged
 SIGNALS = {
     "signal_gps_jamming": {"cell": "VARCHAR", "hour": "TIMESTAMPTZ", "region": "VARCHAR", "n_aircraft": "INT", "n_bad": "INT",
                            "n_lost_gps": "INT", "minutes_heard": "INT", "rules_version": "INT"},
+    "signal_ais_gap": {"mmsi": "BIGINT", "event": "VARCHAR", "gap_start": "TIMESTAMPTZ", "region": "VARCHAR", "start_lat": "DOUBLE",
+                       "start_lon": "DOUBLE", "start_sog": "DOUBLE", "start_cog": "DOUBLE", "confidence": "VARCHAR", "reason": "VARCHAR",
+                       "habitual_rate": "DOUBLE", "n_neighbours": "INT", "n_co_silent": "INT", "gap_end": "TIMESTAMPTZ", "end_lat": "DOUBLE",
+                       "end_lon": "DOUBLE", "end_region": "VARCHAR", "distance_nm": "DOUBLE", "implied_speed_kn": "DOUBLE",
+                       "end_uncertain": "BOOLEAN", "rules_version": "INT"},
 }
 
 ADSB = ("adsb_state", "adsb_history")

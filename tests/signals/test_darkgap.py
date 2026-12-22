@@ -122,6 +122,12 @@ def test_many_vessels_silent_are_not_a_partial_outage_below_a_quarter():
     assert len(feed([*kept, *lost, *alive(0, 330 * MIN)])) == 40
 
 
+def test_gap_due_in_the_first_minutes_of_an_outage_does_not_open():
+    """Due at 122 min; the feed stops at 121 min for 30 min. Only a record without position keeps the clock running."""
+    log = [*sail(V, 0, 2 * MIN, every=30), *alive(0, 121 * MIN), *(static(V + 9, t * MIN, 70) for t in range(121, 151)), *alive(151 * MIN, 400 * MIN)]
+    assert feed(log) == []
+
+
 def test_open_gap_survives_outage_as_uncertain():
     events = [*sail(V, 0, 30 * MIN), *alive(0, 200 * MIN), *alive(260 * MIN, 300 * MIN), fix(V, 290 * MIN)]
     opened, closed = feed(events)

@@ -8,10 +8,16 @@ import yaml
 
 from tests.lake.test_stage import H, con, put, run  # noqa: F401  (con is a fixture)
 from vigie.lake.checks import no_duplicate_offsets, reconciles
+from vigie.signals.darkgap import DarkGap
 from vigie.signals.jamming import Jamming
 
 JAM = {"hour": "2026-11-20T11:00:00Z", "cell": "841f1ddffffffff", "region": "baltic", "n_aircraft": 12, "n_bad": 3, "n_lost_gps": 1,
        "minutes_heard": 60, "rules_version": 1}
+
+GAP = {"mmsi": 219000001, "event": "closed", "gap_start": "2026-11-20T09:00:00Z", "region": "baltic", "start_lat": 55.0, "start_lon": 15.0,
+       "start_sog": 11.5, "start_cog": None, "confidence": "high", "reason": "coverage_good", "habitual_rate": 0.02, "n_neighbours": 9,
+       "n_co_silent": 1, "gap_end": "2026-11-20T11:30:00Z", "end_lat": 55.3, "end_lon": 15.0, "end_region": "baltic", "distance_nm": 18.0,
+       "implied_speed_kn": 7.2, "end_uncertain": False, "rules_version": 1}
 
 
 def test_jamming_rows_staged_once(con, tmp_path):  # noqa: F811
@@ -24,7 +30,20 @@ def test_jamming_rows_staged_once(con, tmp_path):  # noqa: F811
     assert reconciles(con, "signal.gps_jamming", H, "staged")
 
 
-@pytest.mark.parametrize("topic", ["signal.gps_jamming"])
+def test_gap_rows_staged_once(con, tmp_path):  # noqa: F811
+    opened = {**GAP, "event": "opened", "gap_end": None, "end_lat": None}
+    put(tmp_path, "signal.ais_gap", [opened, GAP, {"no": "mmsi"}])
+    assert run(con, tmp_path, "signal.ais_gap") == {"signal_ais_gap": 2}
+    assert run(con, tmp_path, "signal.ais_gap") == {"signal_ais_gap": 0}
+    cur = con.execute("SELECT * FROM staged.signal_ais_gap ORDER BY src_offset")
+    first, row = (dict(zip([d[0] for d in cur.description], r)) for r in cur.fetchall())
+    times = {"gap_start": datetime(2026, 11, 20, 9, tzinfo=UTC), "gap_end": datetime(2026, 11, 20, 11, 30, tzinfo=UTC)}
+    assert {k: row[k] for k in GAP} == {**GAP, **times}
+    assert (first["event"], first["gap_end"], first["end_lat"]) == ("opened", None, None)
+    assert reconciles(con, "signal.ais_gap", H, "staged")
+
+
+@pytest.mark.parametrize("topic", ["signal.gps_jamming", "signal.ais_gap"])
 def test_hour_without_signal_passes_staging(con, tmp_path, topic):  # noqa: F811
     run(con, tmp_path, topic)
     table = topic.replace(".", "_")
@@ -51,3 +70,4 @@ def test_full_recompute_fits_one_hour(con, tmp_path):  # noqa: F811
 def test_dbt_rules_version_matches_engine():
     got = yaml.safe_load((Path(__file__).parents[2] / "dbt/dbt_project.yml").read_text())["vars"]
     assert got["jamming_rules_version"] == Jamming.rules_version
+    assert got["darkgap_rules_version"] == DarkGap.rules_version
