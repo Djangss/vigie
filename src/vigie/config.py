@@ -30,6 +30,11 @@ def load_regions(path: Path) -> list[Region]:
     return regions
 
 
+def region_of(regions: list[Region], lat: float, lon: float) -> str:
+    """First region (config order) whose bbox contains the point: same rule as lake/regions_sql.py."""
+    return next((r.name for r in regions if r.bbox[0] <= lat <= r.bbox[2] and r.bbox[1] <= lon <= r.bbox[3]), "outside")
+
+
 def _env(name: str) -> str | None:
     return os.environ.get(name) or None
 

@@ -12,8 +12,11 @@ from vigie.heartbeat import Heartbeat
 from vigie.ingest.adsb import run_adsb
 from vigie.ingest.ais import run_ais
 from vigie.ingest.gdelt import run_gdelt
+from vigie.signals.engine import run_signal
+from vigie.signals.jamming import Jamming
 
-ROLES = {"ingest-ais": "ais", "ingest-adsb": "adsb", "ingest-gdelt": "gdelt", "archive": "archive"}
+ROLES = {"ingest-ais": "ais", "ingest-adsb": "adsb", "ingest-gdelt": "gdelt", "archive": "archive",
+         "jamming": "jamming"}
 
 
 def s3_filesystem(s: Settings) -> S3FileSystem:
@@ -27,7 +30,7 @@ def s3_filesystem(s: Settings) -> S3FileSystem:
     )
 
 
-async def main(role: str) -> None:
+async def main(role: str, fresh: bool = False) -> None:
     s = Settings.from_env()
     hb = Heartbeat(s.kuma_push.get(ROLES[role]))
     if role == "archive":
@@ -42,6 +45,7 @@ async def main(role: str) -> None:
             "ingest-ais": lambda: run_ais(s, regions, sink, hb),
             "ingest-adsb": lambda: run_adsb(s, regions, sink, hb, client),
             "ingest-gdelt": lambda: run_gdelt(s, sink, hb, client),
+            "jamming": lambda: run_signal(s, Jamming(regions), sink, hb, fresh=fresh),
         }[role]()
     try:
         async with asyncio.TaskGroup() as tg:  # any failure ends the process; Docker restarts it
@@ -55,10 +59,11 @@ async def main(role: str) -> None:
 def cli() -> None:
     ap = argparse.ArgumentParser(prog="vigie")
     ap.add_argument("role", choices=list(ROLES))
+    ap.add_argument("--fresh", action="store_true", help="signal roles: with no snapshot, start from the oldest Kafka record")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # INFO logs full URLs; Kuma push URLs carry a token
-    asyncio.run(main(args.role))
+    asyncio.run(main(args.role, args.fresh))
 
 
 if __name__ == "__main__":
