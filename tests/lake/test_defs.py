@@ -8,9 +8,9 @@ import respx
 
 pytest.importorskip("dagster")  # lake group only
 
-from dagster import DagsterInstance, Definitions, build_schedule_context, build_sensor_context
+from dagster import AssetMaterialization, DagsterInstance, Definitions, build_schedule_context, build_sensor_context, instance_for_test
 
-from vigie.lake.defs import lake_failure_alert, defs, lake_heartbeat, stage_schedule
+from vigie.lake.defs import lake_failure_alert, defs, lake_heartbeat, stage_schedule, staged_adsb, staged_ais, staged_gdelt
 
 URL = "https://kuma.example/api/push/x"
 
@@ -19,11 +19,40 @@ def test_defs_load():
     Definitions.validate_loadable(defs)
 
 
+def schedule_keys(skip=(), partial=()):
+    """Tick at 2026-11-20 18:20 with every hour of the last 24 h staged, except `skip` (none) and `partial` (adsb only missing)."""
+    with instance_for_test() as inst:  # the schedule context needs an instance ref, which ephemeral lacks
+        return _keys(inst, skip, partial)
+
+
+def _keys(inst, skip, partial):
+    for h in range(24):
+        key = f"2026-11-{19 + (h + 18) // 24}-{(h + 18) % 24:02d}:00"  # 2026-11-19 18:00 .. 2026-11-20 17:00
+        if key in skip:
+            continue
+        for a in (staged_ais, staged_gdelt) if key in partial else (staged_ais, staged_adsb, staged_gdelt):
+            inst.report_runless_asset_event(AssetMaterialization(asset_key=a.key, partition=key))
+    ctx = build_schedule_context(instance=inst, instance_ref=inst.get_ref(), repository_def=defs.get_repository_def(),
+                                 scheduled_execution_time=datetime(2026, 11, 20, 18, 20, tzinfo=UTC))
+    return [r.partition_key for r in stage_schedule.evaluate_tick(ctx).run_requests]
+
+
 def test_schedule_trailing_window():
-    ctx = build_schedule_context(scheduled_execution_time=datetime(2026, 11, 20, 18, 20, tzinfo=UTC),
-                                 repository_def=defs.get_repository_def())
-    reqs = stage_schedule.evaluate_tick(ctx).run_requests
-    assert [r.partition_key for r in reqs] == [f"2026-11-20-{h}:00" for h in range(17, 11, -1)]
+    assert schedule_keys() == [f"2026-11-20-{h:02d}:00" for h in range(17, 11, -1)]
+
+
+def test_schedule_restages_hour_that_left_window_unstaged():
+    # every run for these hours failed; they are now past the 6 h window (#9)
+    keys = schedule_keys(skip={"2026-11-20-05:00"}, partial={"2026-11-19-20:00"})
+    assert keys[6:] == ["2026-11-20-05:00", "2026-11-19-20:00"]
+
+
+def test_schedule_ignores_hours_before_partitions_start():
+    with instance_for_test() as inst:
+        ctx = build_schedule_context(instance=inst, instance_ref=inst.get_ref(), repository_def=defs.get_repository_def(),
+                                     scheduled_execution_time=datetime(2026, 11, 16, 22, 20, tzinfo=UTC))
+        keys = [r.partition_key for r in stage_schedule.evaluate_tick(ctx).run_requests]
+    assert keys == ["2026-11-16-21:00", "2026-11-16-20:00", "2026-11-16-19:00", "2026-11-16-18:00"]
 
 
 @pytest.fixture
