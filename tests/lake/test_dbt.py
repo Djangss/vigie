@@ -4,7 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -13,6 +13,7 @@ duckdb = pytest.importorskip("duckdb")
 pytest.importorskip("dbt")
 
 from ops.regions_seed import seed_csv  # noqa: E402
+from ops.wpi_seed import seed_csv as wpi_csv  # noqa: E402
 from vigie.config import load_regions  # noqa: E402
 from vigie.lake.stage import ensure_tables  # noqa: E402
 
@@ -24,8 +25,11 @@ COLUMNS = {
     "dim_vessel": "vessel_sk mmsi imo name call_sign ship_type dim_a dim_b dim_c dim_d valid_from valid_to is_current",
     "dim_aircraft": "aircraft_sk hex registration type_code description military valid_from valid_to is_current",
     "fct_vessel_position": "mmsi event_time lat lon sog cog true_heading nav_status region ingest_hour",
-    "fct_aircraft_state": "hex event_time feed lat lon alt_baro_ft on_ground gs track squawk nic nac_p sil gva gps_ok_before region ingest_hour",
+    "fct_aircraft_state": "hex event_time feed lat lon alt_baro_ft on_ground gs track squawk nic nac_p sil gva gps_ok_before region ingest_hour source",
     "fct_gdelt_event": "global_event_id event_time event_code event_root_code quad_class goldstein num_mentions avg_tone actor1_country actor2_country lat lon region source_url",
+    "dim_sanctioned_vessel": "imo mmsi caption flag entity_type risk datasets is_sanctioned snapshot_date",
+    "fct_price": "series_id obs_date value",
+    "dim_port": "wpi_number port_name country_code lat lon harbor_size harbor_type region",
     "dim_region": "region ais lat_min lon_min lat_max lon_max",
 }
 
@@ -82,11 +86,34 @@ def make_source(path: Path) -> None:
         # no identity: military false and nothing else -> ignored
         {"hex": "def456", "event_time": t(0), "feed": "point", "military": False, "lat": 55.0, "lon": 15.0},
     ])
+    # gap window (seed adsb_history_window): history replaces live inside it, live is kept outside it
+    w = datetime(2026, 11, 17, 0, 10, tzinfo=UTC)
+    wh = w.replace(minute=0)
+    _rows(con, "adsb_state", [{"hex": "live01", "event_time": w, "ingest_hour": wh, "feed": "point", "lat": 55.0, "lon": 15.0, **ac}])
+    _rows(con, "adsb_history", [
+        {"hex": "hist01", "event_time": w, "ingest_hour": wh, "feed": "point", "lat": 55.0, "lon": 15.0, **ac},
+        {"hex": "hist02", "event_time": t(0), "feed": "point", "lat": 55.0, "lon": 15.0, **ac},
+    ])
     _rows(con, "gdelt_event", [
         {"global_event_id": 10, "event_time": t(0), "event_code": "190", "lat": 55.0, "lon": 15.0},
         {"global_event_id": 10, "event_time": t(0), "event_code": "190", "lat": 55.0, "lon": 15.0},  # republished
         {"global_event_id": 11, "event_time": t(15), "event_code": "042", "lat": 55.0, "lon": 15.0},
     ])
+    con.execute("CREATE SCHEMA reference")
+    con.execute("CREATE TABLE reference.sanctioned_vessel (snapshot_date DATE, entity_id VARCHAR, entity_type VARCHAR, caption VARCHAR,"
+                " imo BIGINT, mmsi BIGINT, flag VARCHAR, countries VARCHAR, risk VARCHAR, datasets VARCHAR, url VARCHAR)")
+    con.execute("""INSERT INTO reference.sanctioned_vessel VALUES
+        ('2026-11-19', 'e1', 'VESSEL', 'OLD', 9000001, 111, 'pa', NULL, 'sanction', 'x', NULL),
+        ('2026-11-20', 'e1', 'VESSEL', 'NEW', 9000001, 111, 'pa', NULL, 'sanction', 'x', NULL),
+        ('2026-11-20', 'e2', 'VESSEL', 'NOID', NULL, NULL, 'pa', NULL, 'sanction', 'x', NULL),
+        ('2026-11-20', 'e3', 'ORGANIZATION', 'ACME', 9000009, NULL, 'pa', NULL, 'sanction', 'x', NULL),
+        ('2026-11-20', 'e4', 'VESSEL', 'DETAINED', 9000004, 444, 'pa', NULL, 'mare.detained;reg.warn', 'x', NULL),
+        ('2026-11-20', 'e5', 'VESSEL', 'EMPTYRISK', 9000005, 555, 'pa', NULL, '', 'x', NULL),
+        ('2026-11-20', 'e6', 'VESSEL', 'SANCTIONED', 9000006, 666, 'pa', NULL, 'mare.shadow;sanction', 'x', NULL)""")
+    con.execute("CREATE TABLE reference.price_series (snapshot_date DATE, series_id VARCHAR, obs_date DATE, value DOUBLE)")
+    con.execute("""INSERT INTO reference.price_series VALUES
+        ('2026-11-19', 'S', '2026-11-18', 1.0),
+        ('2026-11-20', 'S', '2026-11-18', 2.0), ('2026-11-20', 'S', '2026-11-19', 3.0)""")
     con.close()
 
 
@@ -160,20 +187,62 @@ def test_dim_aircraft_no_ownop(db):
 
 
 def test_dim_aircraft_scd2(db):
-    rows = db.execute("SELECT registration, valid_from, valid_to FROM dim_aircraft ORDER BY valid_from").fetchall()
+    rows = db.execute("SELECT registration, valid_from, valid_to FROM dim_aircraft WHERE hex = 'abc123' ORDER BY valid_from").fetchall()
     assert rows == [("SE-ABC", t(0), t(4)), ("SE-XYZ", t(4), None)]
 
 
 def test_facts_dedupe(db):
     assert db.execute("SELECT count(*) FROM fct_vessel_position").fetchone()[0] == 2
     assert db.execute("SELECT feed FROM fct_aircraft_state WHERE hex = 'abc123' AND event_time = ?", [t(0)]).fetchall() == [("mil",)]
-    assert db.execute("SELECT count(*) FROM fct_aircraft_state").fetchone()[0] == 4
+    assert db.execute("SELECT count(*) FROM fct_aircraft_state WHERE hex IN ('abc123', 'def456')").fetchone()[0] == 4
     assert db.execute("SELECT count(*) FROM fct_gdelt_event").fetchone()[0] == 2
+
+
+def test_fct_one_source_per_hour(db):
+    mixed = db.execute("SELECT ingest_hour FROM fct_aircraft_state GROUP BY 1 HAVING count(DISTINCT source) > 1").fetchall()
+    assert mixed == []
+    by_hex = dict(db.execute("SELECT hex, source FROM fct_aircraft_state WHERE hex IN ('live01', 'hist01', 'hist02', 'abc123')").fetchall())
+    assert by_hex == {"hist01": "history", "abc123": "live"}  # live01 is inside the window, hist02 outside it
+    dims = {r[0] for r in db.execute("SELECT hex FROM dim_aircraft").fetchall()}
+    assert "hist01" in dims and "live01" not in dims and "hist02" not in dims
 
 
 def test_dim_region_seed(db):
     assert db.execute("SELECT count(*) FROM dim_region").fetchone()[0] == len(load_regions(ROOT / "config/regions.yaml"))
     assert (DBT / "seeds/dim_region.csv").read_text() == seed_csv(ROOT / "config/regions.yaml")
+
+
+def test_dim_sanctioned_vessel_latest_snapshot(db):
+    assert db.execute("SELECT caption, snapshot_date FROM dim_sanctioned_vessel WHERE caption IN ('OLD', 'NEW')").fetchall() == [("NEW", date(2026, 11, 20))]
+
+
+def test_dim_sanctioned_vessel_vessels_only_and_flag(db):
+    got = dict(db.execute("SELECT caption, is_sanctioned FROM dim_sanctioned_vessel").fetchall())
+    assert got == {"NEW": True, "DETAINED": False, "EMPTYRISK": False, "SANCTIONED": True}  # no ACME (organisation), no NOID
+
+
+def test_fct_price_latest_snapshot(db):
+    assert db.execute("SELECT obs_date, value FROM fct_price ORDER BY 1").fetchall() == [(date(2026, 11, 18), 2.0), (date(2026, 11, 19), 3.0)]
+
+
+def test_dim_port_seed_committed(db):
+    assert db.execute("SELECT count(*) FROM dim_port").fetchone()[0] == len((DBT / "seeds/dim_port.csv").read_text().splitlines()) - 1
+
+
+def test_wpi_seed_regions_and_filter():
+    out = wpi_csv(ROOT / "tests/fixtures/wpi_sample.csv", load_regions(ROOT / "config/regions.yaml")).splitlines()
+    assert out == ["wpi_number,port_name,country_code,lat,lon,harbor_size,harbor_type,region",
+                   "31170,GDANSK,PL,54.3994,18.6747,L,CN,baltic",
+                   "52900,BANDAR ABBAS,IR,27.1833,56.2833,L,CN,hormuz_gulf"]  # Rotterdam is outside every bbox: dropped
+
+
+def test_wpi_seed_quotes_port_name(tmp_path):
+    src = tmp_path / "p.csv"
+    src.write_text('World Port Index Number,Region Name,Main Port Name,Country Code,Latitude,Longitude,Harbor Size,Harbor Type\n'
+                   '1,x,"PORT ""A"", BAY",PL,54.0,18.0,S,CN\n')
+    out = wpi_csv(src, load_regions(ROOT / "config/regions.yaml"))
+    import csv, io
+    assert list(csv.reader(io.StringIO(out)))[1][1] == 'PORT "A", BAY' and "\r" not in out
 
 
 def test_scd2_no_overlap(tmp_path):
@@ -200,7 +269,7 @@ def test_source_untouched(tmp_path):
         con = duckdb.connect(str(tmp_path / "src.duckdb"), read_only=True)
         try:
             return {t: con.execute(f"SELECT count(*) FROM staged.{t}").fetchone()[0] for (t,) in con.execute(
-                "SELECT table_name FROM information_schema.tables ORDER BY 1").fetchall()}
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'staged' ORDER BY 1").fetchall()}
         finally:
             con.close()
     before = snapshot()

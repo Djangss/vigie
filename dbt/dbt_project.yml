@@ -12,3 +12,7 @@ seeds:
   vigie:
     dim_region:
       +column_types: {region: varchar, ais: boolean, lat_min: double, lon_min: double, lat_max: double, lon_max: double}
+    adsb_history_window:
+      +column_types: {start_hour: timestamptz, end_hour: timestamptz}
+    dim_port:
+      +column_types: {wpi_number: integer, port_name: varchar, country_code: varchar, lat: double, lon: double, harbor_size: varchar, harbor_type: varchar, region: varchar}

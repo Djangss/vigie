@@ -144,3 +144,22 @@ def test_stage_hour_live():
         for t in ("ais_position", "ais_static", "adsb_state", "gdelt_event", "stage_log"):
             con.execute(f"DROP TABLE IF EXISTS {schema}.{t}")
         con.execute("DROP SCHEMA IF EXISTS lake.staged_it")
+
+
+def test_history_privacy_excluded(con, tmp_path):
+    import gzip
+    import json
+
+    from ops.adsblol_history import convert, write_hours
+    from vigie.lake.checks import reconciles
+
+    traces = json.loads(gzip.open(Path(__file__).parents[1] / "fixtures/trace_full_sample.json.gz", "rt").read())
+    rel, day = "v2026.11.17-planes-readsb-prod-0", datetime(2026, 11, 17, tzinfo=UTC)
+    write_hours(convert(traces, rel, day, day + timedelta(hours=12), REGIONS), tmp_path, rel)
+    stage_hour(con, "history.adsb", day, str(tmp_path), "staged", REGIONS)
+    hexes = {r[0] for r in con.execute("SELECT hex FROM staged.adsb_history").fetchall()}
+    ladd = next(t["icao"] for t in traces if t["dbFlags"] & 8)
+    assert ladd not in hexes and hexes
+    r = con.execute("SELECT raw_unique, staged, excluded_privacy, skipped_type FROM staged.stage_log WHERE topic = 'history.adsb'").fetchone()
+    assert r[0] == r[1] + r[2] + r[3] and r[2] > 0
+    assert reconciles(con, "history.adsb", day, schema="staged")

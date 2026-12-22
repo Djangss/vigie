@@ -154,3 +154,17 @@ def test_balance(tmp_path, topic, payloads):
     n = sum(len(staged(t, g)) for t in tabs)
     ex = run(excluded_sql(tabs[0], g))[0]
     assert n + ex["excluded_privacy"] + ex["skipped_type"] == run(raw_unique_sql(g))[0]["n"] == len(payloads)
+
+
+def test_history_select_same_columns(tmp_path):
+    g = raw(tmp_path, "raw.adsb", [ac("a")])
+    h = raw(tmp_path / "h", "history.adsb", [ac("a")])
+    assert list(staged("adsb_history", h)[0]) == list(staged("adsb_state", g)[0])
+    assert TABLES["adsb_history"] == "history.adsb"
+
+
+def test_history_ground_staged(tmp_path):
+    p = ac("g", alt_baro="ground")
+    p["url"] = "adsblol-history://v2026.11.17-planes-readsb-prod-0"
+    r = staged("adsb_history", raw(tmp_path, "history.adsb", [p]))[0]
+    assert r["alt_baro_ft"] is None and r["on_ground"] is True and r["feed"] == "point"

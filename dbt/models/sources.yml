@@ -7,4 +7,11 @@ sources:
       - name: ais_position
       - name: ais_static
       - name: adsb_state
+      - name: adsb_history
       - name: gdelt_event
+  - name: reference
+    database: lake
+    schema: reference
+    tables:
+      - name: sanctioned_vessel
+      - name: price_series

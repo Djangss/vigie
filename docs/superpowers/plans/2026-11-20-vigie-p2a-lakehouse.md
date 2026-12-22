@@ -263,6 +263,8 @@ SCD2 rule (rebuildable from staged history, no dbt snapshot state):
 
 ## P2b (separate plan, after P2a lands)
 
+Planned and run in `docs/superpowers/plans/2026-11-21-vigie-p2b-reference-backfill.md` (issue #11).
+
 - Reference sources as Dagster assets: OpenSanctions (vessels, companies), EIA/FRED (energy, freight series), World Port Index (port polygons for loitering/rendezvous context).
 - adsb.lol history backfill on THOR for the focus regions, starting with the 2026-11-16 23:00 – 2026-11-17 12:00 gap, written as raw-shaped objects under a separate prefix so the live raw stays immutable.
 - Terraform for the two Hetzner buckets (S3-compatible provider) and Cloudflare DNS when P4 needs a hostname.
