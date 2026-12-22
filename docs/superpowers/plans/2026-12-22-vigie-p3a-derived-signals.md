@@ -10,7 +10,7 @@
 
 **Changed after review:** `minutes_heard` counts 5-minute slots, and `partial` means under 60. A polling sweep takes nearly 3 min, so the planned limit of 55 separate minutes flagged most normal hours.
 
-**Kill test:** run against a real Redpanda broker with `SIGKILL` and a 256 MB cgroup limit, not with `docker kill`, because Docker did not start on the development machine.
+**Kill test:** first run with native processes, because Docker did not start on the development machine, then repeated with `docker kill` on the built image. The container run found that both services crashed at every start: `run_signal` assigned its partitions twice, and the second call raced with aiokafka's coordinator lookup. They are now assigned once.
 
 **Goal:** Compute two signals live and make them queryable in the lakehouse: hourly GPS-jamming cells from ADS-B integrity fields, and gaps in the AIS transmissions of commercial vessels.
 

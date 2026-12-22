@@ -133,17 +133,18 @@ The 32 closed `high` gaps cover a median of 57 nm, at an implied speed of 14 kn 
 
 | | `jamming` | `darkgap` |
 |---|---|---|
-| Peak memory at full replay speed, from an empty state (limit 256 MB) | 85 MB after 2 days of input | 92 MB after 3 days |
+| Peak memory at full replay speed, from an empty state (limit 256 MB) | 99 MB after 2 days of input | 101 MB after 3 days |
 | Snapshot, every 60 s | 134 KB, 4 ms | 362 KB, 18 ms |
 | Replay speed | about 1.3 million records in under 40 s | about 3.5 million in 65 s |
 | Added delay (median / p99 / max on 2026-12-18) | 0 / 0 / 60 s | 0.2 / 1.2 / 118 s |
 
-Measured on a development machine with a real Redpanda broker. Not measured yet: the numbers on the
-node, and memory with the state of a full recompute (5 weeks), which holds more vessels and open gaps. The delay exists
+Measured on an x86 development machine with a real Redpanda broker; the memory figures are from the containers, the other rows from
+native processes. Not measured yet: the numbers on the node, and memory with the state of a full recompute (5 weeks), which holds more vessels and open gaps. The delay exists
 because a record is used only when all three partitions have a later one. A result arrives after its own rule time on top: the end
 of the hour plus 120 s for jamming, 120 min of silence for a gap.
 
-**Kill test.** Each service was stopped with `SIGKILL` 6 times during a replay and restarted. Its results and final state were
+**Kill test.** On the `vigie` image with the 256 MB limit and no swap, each service was stopped with `docker kill` 6 times during a
+replay and restarted (snapshot every 3 s instead of 60, to fit several kills in a short replay). Its results and final state were
 identical to an uninterrupted run. A restart sends some results a second time, always with the same content, and dbt keeps one.
 
 **Heartbeat.** Each service pushes to Uptime Kuma while it reads input (`KUMA_PUSH_JAMMING`, `KUMA_PUSH_DARKGAP`). An outage of
@@ -160,6 +161,10 @@ service refuses to start.
    (or `darkgap`). The service has a limit of 512 MB. It also sets `ARROW_DEFAULT_MEMORY_POOL=system` and `MALLOC_ARENA_MAX=2`:
    without them the allocator keeps freed memory, and the process grows from 216 MB to 540 MB.
 3. Start the live service. It continues at the next Kafka record, which must be at most 7 days old.
+
+This procedure was run in containers on 2026-12-22, with a local S3 emulator: `archive` stopped part-way through 2 days of ADS-B and 3 days of
+AIS, then `recompute`, then the live service. Results and final state were identical to an uninterrupted live run, with no repeats. Each
+recompute peaked at about 205 MB for 1.1 to 1.3 million records.
 
 The recompute stops with an error if the archive misses an offset. On 2026-12-22 it missed none: 25,371,230 ADS-B and
 44,390,825 AIS records, exactly the Kafka offsets.
