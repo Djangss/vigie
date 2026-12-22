@@ -13,13 +13,14 @@ from vigie.heartbeat import Heartbeat
 from vigie.ingest.adsb import run_adsb
 from vigie.ingest.ais import run_ais
 from vigie.ingest.gdelt import run_gdelt
+from vigie.signals.darkgap import DarkGap
 from vigie.signals.engine import run_signal
 from vigie.signals.jamming import Jamming
 from vigie.signals.recompute import recompute
 
 ROLES = {"ingest-ais": "ais", "ingest-adsb": "adsb", "ingest-gdelt": "gdelt", "archive": "archive",
-         "jamming": "jamming"}
-SIGNALS = {"jamming": Jamming}
+         "jamming": "jamming", "darkgap": "darkgap"}
+SIGNALS = {"jamming": Jamming, "darkgap": DarkGap}
 
 
 def s3_filesystem(s: Settings) -> S3FileSystem:
