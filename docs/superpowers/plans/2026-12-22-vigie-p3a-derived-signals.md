@@ -4,6 +4,8 @@
 
 **Status:** approved 2026-12-22. Issue #15, branch `15-derived-signals`. Deployment needs a separate approval.
 
+**Deviation while building:** all engine times are epoch milliseconds (`int`), not `datetime`. They go straight into JSON snapshots, and comparisons stay exact.
+
 **Goal:** Compute two signals live and make them queryable in the lakehouse: hourly GPS-jamming cells from ADS-B integrity fields, and gaps in the AIS transmissions of commercial vessels.
 
 **Architecture:**

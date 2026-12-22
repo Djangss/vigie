@@ -29,6 +29,9 @@ class KafkaSink:
     async def stop(self) -> None:
         await self._producer.stop()  # flushes pending batches
 
+    async def partitions(self, topic: str) -> set[int]:
+        return await self._producer.partitions_for(topic)
+
     def _on_done(self, fut) -> None:
         if not fut.cancelled() and fut.exception() and self._error is None:
             self._error = fut.exception()
