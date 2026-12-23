@@ -59,22 +59,22 @@ Input rate, over the 48 hours to 2026-11-20 18:00 UTC ([volume report](docs/volu
 |---|---|---|
 | Records in the archive on 2026-12-22 | 25,371,230 ADS-B, 44,390,825 AIS, no missing offset | [signals](docs/signals-2026-12.md) |
 | Duplicates from at-least-once delivery | 0.07 to 0.35 % of rows, removed in staging | [volume](docs/volume-2026-11.md) |
-| Reconciliation | every hour: `raw_unique = staged + excluded_privacy + skipped_type` | [lake](docs/lake-2026-11.md) |
-| Backfill of 105 hourly partitions | 77.4 min, median 37 s each | [lake](docs/lake-2026-11.md) |
-| Node RAM in use during that backfill (before the signals) | 3.9 GiB of 11.6 GiB | [lake](docs/lake-2026-11.md) |
+| Reconciliation, backfill of 2026-11-21 | every hour: `raw_unique = staged + excluded_privacy + skipped_type` | [lake](docs/lake-2026-11.md) |
+| Backfill of 105 hourly partitions, 2026-11-21 | 77.4 min, median 37 s each | [lake](docs/lake-2026-11.md) |
+| Node RAM in use during that backfill, 2026-11-21 (before the signals) | 3.9 GiB of 11.6 GiB | [lake](docs/lake-2026-11.md) |
 | Signal replay, x86 development machine | about 3.5 million AIS records in 65 s | [signals](docs/signals-2026-12.md) |
-| Monthly cost, excl. VAT | €6.49 (object storage; the node is free tier) | [volume](docs/volume-2026-11.md) |
+| Monthly cost, excl. VAT | €6.49 (object storage; the node is free tier; the existing server used for alerts is not counted) | [volume](docs/volume-2026-11.md) |
 
 **GPS jamming against [gpsjam.org](https://gpsjam.org)**, 2026-12-19 to 21. A cell is one hexagon of about 1,770 km²; "red" means more than 10 % of aircraft have bad positions.
 
-| Region | Cells that agree | Red on both / red here |
-|---|---|---|
-| Baltic | 93.5 to 94.6 % | 39 to 47 of 66 to 75 |
-| East Med | 94.7 to 95.9 % | 4 to 6 of 6 to 8 |
-| Hormuz | 92.4 to 97.1 % | 2 to 8 of 2 to 13 |
-| Black Sea | 68.5 to 75.7 % | 37 to 41 of 72 to 81 |
+| Region | Red here | Red on gpsjam | Red on both |
+|---|---:|---:|---:|
+| Baltic | 210 | 187 | 128 |
+| East Med | 22 | 40 | 15 |
+| Hormuz | 18 | 34 | 13 |
+| Black Sea | 234 | 132 | 118 |
 
-Most cells are red on neither side, so agreement looks better than it is. The Black Sea difference is only partly explained.
+Totals are cell-days over the three days. Vigie misses many of gpsjam's red cells in the East Med and Hormuz, where it hears fewer aircraft. In the Black Sea it marks many more, and that is only partly explained. The Taiwan Strait had no red cell on either side.
 
 **AIS dark gaps**, 2026-12-18 to 20: 3,503,344 records gave 1,320 silences of about 2 hours or more. 85 to 90 % are low confidence, mostly at the edge of receiver coverage. A gap is an observation, not an event.
 
@@ -90,7 +90,7 @@ Most cells are red on neither side, so agreement looks better than it is. The Bl
 ### The ship feed failed without going down
 
 - **What happened:** on 2026-12-19 from 14:05 the AIS feed kept sending, but Baltic vessels fell from about 3,200 to 1,060. The East Med and Black Sea went silent.
-- **Risk:** the dark-gap signal would have read this as ships switching off. 262 false gaps start in the hour from 14:00.
+- **Effect:** without a rule for this, the signal opens 262 false gaps in the hour from 14:00, all low confidence. This was found while building the signal, not in live operation.
 - **Fix:** a partial-outage rule. When 20 or more vessels and at least a quarter of a region's fleet fall silent together, no gap opens. The 262 false gaps become 2.
 - **What remains:** a real event that silences a quarter of a region looks the same and is also hidden.
 
@@ -124,6 +124,7 @@ sed -e 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=local/' \
     -e 's/^LAKEKEEPER_ENCRYPTION_KEY=$/LAKEKEEPER_ENCRYPTION_KEY=local/' \
     deploy/.env.example > deploy/.env
 docker compose -f deploy/compose.yaml up -d redpanda topics
+docker compose -f deploy/compose.yaml wait topics
 ```
 
 Broker smoke test:

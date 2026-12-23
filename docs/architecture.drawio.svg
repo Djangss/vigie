@@ -33,7 +33,7 @@
 <text x="190.0" y="448" text-anchor="middle" font-size="14" fill="#111">writes Parquet</text>
 <rect x="40" y="520" width="300" height="64" rx="6" fill="#ffe6cc" stroke="#b46504" stroke-width="1.5"/>
 <text x="190.0" y="546" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">vigie--raw bucket</text>
-<text x="190.0" y="568" text-anchor="middle" font-size="14" fill="#111">immutable Parquet</text>
+<text x="190.0" y="568" text-anchor="middle" font-size="14" fill="#111">immutable raw files</text>
 <rect x="40" y="640" width="300" height="64" rx="6" fill="#eeeeee" stroke="#666666" stroke-width="1.5"/>
 <text x="190.0" y="666" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">adsb.lol history</text>
 <text x="190.0" y="688" text-anchor="middle" font-size="14" fill="#111">one-off gap backfill</text>
