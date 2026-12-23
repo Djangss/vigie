@@ -5,7 +5,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 TOPICS: dict[str, str] = {"ais": "raw.ais", "adsb": "raw.adsb", "gdelt": "raw.gdelt"}
-SIGNAL_TOPICS: dict[str, str] = {"gps_jamming": "signal.gps_jamming", "ais_gap": "signal.ais_gap"}  # derived, not raw feeds
+SIGNAL_TOPICS: dict[str, str] = {  # derived, not raw feeds
+    "gps_jamming": "signal.gps_jamming", "ais_gap": "signal.ais_gap", "loitering": "signal.loitering",
+    "rendezvous": "signal.rendezvous", "military_air": "signal.military_air",
+}
 
 
 def make_envelope(source: str, payload: Any, now: datetime | None = None) -> bytes:

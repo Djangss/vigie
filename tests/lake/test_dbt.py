@@ -31,9 +31,15 @@ COLUMNS = {
     "fct_price": "series_id obs_date value",
     "fct_gps_jamming": "hour cell region n_aircraft n_bad n_lost_gps minutes_heard partial score level rules_version",
     "fct_ais_gap": "mmsi gap_start gap_end status duration_min region start_lat start_lon start_sog start_cog end_lat end_lon end_region distance_nm implied_speed_kn end_uncertain confidence reason habitual_rate n_neighbours n_co_silent rules_version",
+    "fct_loitering": "mmsi start_time end_time status duration_min region ship_type lat lon box_km mean_sog n_fixes wpi_number port_km end_uncertain confidence reason vessel_days_heard rules_version",
+    "fct_rendezvous": "mmsi_1 mmsi_2 start_time end_time status duration_min region ship_type_1 ship_type_2 lat lon box_km min_distance_m mean_distance_m hours_since_moving n_fixes wpi_number port_km end_uncertain confidence reason vessel_days_heard rules_version",
+    "fct_military_activity": "hour region n_aircraft minutes_heard partial rules_version",
     "dim_port": "wpi_number port_name country_code lat lon harbor_size harbor_type region",
     "dim_region": "region ais lat_min lon_min lat_max lon_max",
 }
+
+
+REGIONS = [r.name for r in load_regions(ROOT / "config/regions.yaml")]
 
 
 def t(minutes: int) -> datetime:
@@ -126,6 +132,26 @@ def make_source(path: Path) -> None:
         {"mmsi": 2, "event": "opened", "gap_start": t(0), **gap, "ingested_at": t(120)},
         {"mmsi": 2, "event": "expired", "gap_start": t(0), **gap, "ingested_at": t(7 * 1440)},
         {"mmsi": 3, "event": "opened", "gap_start": t(0), **gap, "rules_version": 0, "ingested_at": t(120)},  # older rules: not shown
+    ])
+    seen = {"lat": 55.0, "lon": 15.0, "box_km": 3.0, "n_fixes": 90, "wpi_number": 1, "port_km": 40.0, "confidence": "normal",
+            "vessel_days_heard": 50, "end_uncertain": False, "rules_version": 1, "start_time": t(0)}
+    _rows(con, "signal_loitering", [
+        {"mmsi": 1, "event": "closed", **seen, "end_time": t(480), "ingested_at": t(481)},
+        {"mmsi": 1, "event": "opened", **seen, "ingested_at": t(900)},  # sent again later by a recompute
+        {"mmsi": 2, "event": "opened", **seen, "ingested_at": t(360)},
+        {"mmsi": 3, "event": "opened", **seen, "rules_version": 0, "ingested_at": t(360)},  # older rules: not shown
+    ])
+    pair = {"mmsi_1": 1, "mmsi_2": 2, "min_distance_m": 40, "mean_distance_m": 60, **seen}
+    _rows(con, "signal_rendezvous", [
+        {"event": "closed", **pair, "end_time": t(180), "ingested_at": t(181)},
+        {"event": "opened", **pair, "ingested_at": t(900)},
+        {"event": "opened", **pair, "mmsi_2": 3, "ingested_at": t(120)},
+        {"event": "opened", **pair, "mmsi_2": 4, "rules_version": 0, "ingested_at": t(120)},
+    ])
+    _rows(con, "signal_military_air", [
+        *({"hour": T0, "region": r, "n_aircraft": 2, "minutes_heard": 60, "rules_version": 1} for r in REGIONS),
+        {"hour": T0, "region": "baltic", "n_aircraft": 5, "minutes_heard": 55, "rules_version": 1, "ingested_at": t(60)},  # recomputed
+        {"hour": T0, "region": "baltic", "n_aircraft": 9, "minutes_heard": 60, "rules_version": 0, "ingested_at": t(90)},
     ])
     con.execute("CREATE SCHEMA reference")
     con.execute("CREATE TABLE reference.sanctioned_vessel (snapshot_date DATE, entity_id VARCHAR, entity_type VARCHAR, caption VARCHAR,"
@@ -253,6 +279,23 @@ def test_fct_price_latest_snapshot(db):
     assert db.execute("SELECT obs_date, value FROM fct_price ORDER BY 1").fetchall() == [(date(2026, 11, 18), 2.0), (date(2026, 11, 19), 3.0)]
 
 
+def test_loitering_and_rendezvous_last_state(db):
+    assert db.execute("SELECT mmsi, end_time, status, duration_min FROM fct_loitering ORDER BY 1").fetchall() == [
+        (1, t(480), "closed", 480), (2, None, "open", None)]
+    assert db.execute("SELECT mmsi_1, mmsi_2, end_time, status, duration_min FROM fct_rendezvous ORDER BY 1, 2").fetchall() == [
+        (1, 2, t(180), "closed", 180), (1, 3, None, "open", None)]
+
+
+def test_military_last_hour_wins(db):
+    got = db.execute("SELECT region, n_aircraft, partial FROM fct_military_activity").fetchall()
+    assert sorted(got) == sorted((r, 5, True) if r == "baltic" else (r, 2, False) for r in REGIONS)
+
+
+def test_no_motive_in_the_modeled_columns(db):
+    names = " ".join(COLUMNS[t] for t in ("fct_loitering", "fct_rendezvous", "fct_military_activity"))
+    assert not any(w in names for w in ("suspicious", "illicit", "illegal", "motive", "intent", "sanction", "smuggl"))
+
+
 def test_dim_port_seed_committed(db):
     assert db.execute("SELECT count(*) FROM dim_port").fetchone()[0] == len((DBT / "seeds/dim_port.csv").read_text().splitlines()) - 1
 
@@ -262,6 +305,12 @@ def test_wpi_seed_regions_and_filter():
     assert out == ["wpi_number,port_name,country_code,lat,lon,harbor_size,harbor_type,region",
                    "31170,GDANSK,PL,54.3994,18.6747,L,CN,baltic",
                    "52900,BANDAR ABBAS,IR,27.1833,56.2833,L,CN,hormuz_gulf"]  # Rotterdam is outside every bbox: dropped
+
+
+def test_wpi_seed_reads_the_republished_header(tmp_path):
+    src = tmp_path / "p.csv"
+    src.write_text("wpi_number,port_name,country,latitude,longitude,harbor_size,harbor_type\n31170.0,GDANSK,Poland,54.3994,18.6747,Large,Coastal\n")
+    assert wpi_csv(src, load_regions(ROOT / "config/regions.yaml")).splitlines()[1:] == ["31170,GDANSK,Poland,54.3994,18.6747,Large,Coastal,baltic"]
 
 
 def test_wpi_seed_quotes_port_name(tmp_path):

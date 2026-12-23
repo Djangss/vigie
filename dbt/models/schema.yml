@@ -52,6 +52,50 @@ models:
       - {name: habitual_rate, description: "(gaps + 1) / (vessel-days + 2) in this cell, 2026-11-17 to 2026-12-16; null for a cell without enough traffic"}
       - {name: n_neighbours, description: "Commercial vessels heard nearby around gap_start"}
       - {name: n_co_silent, description: "Commercial vessels nearby that went silent at about the same time"}
+  - name: fct_loitering
+    description: >
+      Cargo ships and tankers (ship types 70 to 89) that drifted for 6 h or more, more than 10 km from a port and away from habitual
+      stops. An observation of movement: it says nothing about why. Read confidence first. Rules: docs/signals-2026-12.md.
+    columns:
+      - {name: mmsi, data_tests: [not_null]}
+      - {name: start_time, data_tests: [not_null]}
+      - {name: end_time, description: "Last position that fits the observation; null while open"}
+      - {name: status, data_tests: [not_null, accepted_values: {arguments: {values: [open, closed]}}]}
+      - {name: region, data_tests: [not_null]}
+      - {name: end_uncertain, description: "True after silence of more than 60 min or a position jump: it may have ended at another time"}
+      - {name: box_km, description: "Diagonal of the box around all positions; lat and lon are its centre"}
+      - {name: confidence, description: "low where too few vessels were heard to know the habitual stops", data_tests: [not_null, accepted_values: {arguments: {values: [normal, low]}}]}
+      - {name: reason, description: "area_rarely_observed when confidence is low"}
+      - {name: vessel_days_heard, description: "Commercial vessel-days heard around this place, 2026-11-17 to 2026-12-23"}
+      - {name: wpi_number, description: "Nearest port, dim_port"}
+  - name: fct_rendezvous
+    description: >
+      Candidates only: two cargo ships or tankers slow and within 500 m of each other for 2 h or more, away from ports and habitual
+      stops. An observation of positions: not proof of a transfer, and it says nothing about why. Rules: docs/signals-2026-12.md.
+    columns:
+      - {name: mmsi_1, description: "The lower MMSI of the two", data_tests: [not_null]}
+      - {name: mmsi_2, data_tests: [not_null]}
+      - {name: start_time, data_tests: [not_null]}
+      - {name: end_time, description: "Last position that fits the observation; null while open"}
+      - {name: status, data_tests: [not_null, accepted_values: {arguments: {values: [open, closed]}}]}
+      - {name: region, data_tests: [not_null]}
+      - {name: end_uncertain, description: "True after silence of more than 60 min or a position jump: it may have ended at another time"}
+      - {name: box_km, description: "Drift of the point between the two vessels; lat and lon are the centre of that box"}
+      - {name: hours_since_moving, description: "At the start: hours since one of the two last made 3 knots or more"}
+      - {name: confidence, description: "low where too few vessels were heard to know the habitual stops", data_tests: [not_null, accepted_values: {arguments: {values: [normal, low]}}]}
+      - {name: reason, description: "area_rarely_observed when confidence is low"}
+      - {name: vessel_days_heard, description: "Commercial vessel-days heard around this place, 2026-11-17 to 2026-12-23"}
+      - {name: wpi_number, description: "Nearest port, dim_port"}
+  - name: fct_military_activity
+    description: >
+      Different aircraft flagged as military in the community database, seen in the air per hour and region. A lower bound: receivers,
+      not aircraft, decide what is heard, and many military aircraft do not transmit. No aircraft identifiers. Rules: docs/signals-2026-12.md.
+    columns:
+      - {name: hour, data_tests: [not_null]}
+      - {name: region, data_tests: [not_null]}
+      - {name: n_aircraft, description: "0 means the feed was heard and showed none; an hour without the feed has no row", data_tests: [not_null]}
+      - {name: minutes_heard, description: "Minutes of the hour with the military feed, in steps of 5", data_tests: [not_null]}
+      - {name: partial, description: "True when minutes_heard is below 60: n_aircraft may be too low"}
   - name: fct_price
     columns:
       - {name: series_id, data_tests: [not_null]}

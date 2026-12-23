@@ -5,7 +5,6 @@ transponder was switched off. Rules and thresholds: docs/signals-2026-12.md."""
 import csv
 import logging
 import math
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +13,7 @@ import h3
 from vigie.archive import Record
 from vigie.config import Region, region_of
 from vigie.envelope import SIGNAL_TOPICS, TOPICS
+from vigie.signals.ais import MAX_AGE, SHIP_MMSI, iso, position, ship_type
 from vigie.signals.engine import payload
 
 log = logging.getLogger(__name__)
@@ -23,7 +23,6 @@ GAP = 120 * MINUTE
 OUTAGE = 5 * MINUTE  # no position at all in a region for this long
 MASS_SHARE, MASS_MIN, MASS_WINDOW = 0.25, 20, 30 * MINUTE  # this much of a region's fleet silent together: the feed lost a part
 EXPIRE = 7 * 24 * 60 * MINUTE
-MAX_AGE = 2 * MINUTE  # older fixes are late, newer than this ahead of the clock are wrong
 CO_WINDOW, CO_MIN = 30 * MINUTE, 60 * MINUTE  # co-silent: went silent this close in time, for at least this long
 HEARD_FROM, HEARD_TO, BUCKET = 10 * MINUTE, 60 * MINUTE, 10 * MINUTE  # neighbours heard this long after the last fix
 KEEP = 240 * MINUTE  # history that evidence may still need: GAP + CO_WINDOW, with margin
@@ -35,7 +34,6 @@ MANY_NEIGHBOURS = 3
 CO_COUNT, CO_SHARE = 2, 0.25
 
 COVERAGE_PATH = Path("config/ais_coverage.csv")
-POSITION_TYPES = ("PositionReport", "StandardClassBPositionReport", "ExtendedClassBPositionReport")  # as lake/staging_sql.py
 
 
 def load_coverage(path: Path) -> dict[str, float]:
@@ -44,12 +42,8 @@ def load_coverage(path: Path) -> dict[str, float]:
         return {r["cell"]: round((int(r["gaps"]) + 1) / (int(r["vessel_days"]) + 2), 4) for r in csv.DictReader(f)}
 
 
-def _iso(ms: int) -> str:
-    return datetime.fromtimestamp(ms / 1000, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _commercial(ship_type: Any) -> bool:  # passenger, cargo, tanker
-    return type(ship_type) is int and 60 <= ship_type <= 89
+def _commercial(type_: Any) -> bool:  # passenger, cargo, tanker
+    return type(type_) is int and 60 <= type_ <= 89
 
 
 class DarkGap:
@@ -91,23 +85,12 @@ class DarkGap:
         return out
 
     def _parse(self, p: dict) -> tuple[str, int, float, float, float | None, float | None] | None:
-        kind, meta = p["MessageType"], p["MetaData"]
-        mmsi = str(int(meta["MMSI"]))
-        body = p["Message"][kind]
-        if kind == "ShipStaticData":
-            self._static(mmsi, body["Type"])
-        elif kind == "StaticDataReport" and body["PartNumber"] is True and body["ReportB"]["Valid"] is True:
-            self._static(mmsi, body["ReportB"]["ShipType"])
-        if kind not in POSITION_TYPES:
-            return None
-        lat, lon, sog, cog = float(body["Latitude"]), float(body["Longitude"]), body.get("Sog"), body.get("Cog")
-        if not (abs(lat) <= 90 and abs(lon) <= 180):  # 91 and 181 mean "not available"
-            return None
-        t = int(datetime.fromisoformat(meta["time_utc"][:19]).replace(tzinfo=UTC).timestamp()) * 1000
-        return mmsi, t, lat, lon, None if sog is None else float(sog), None if cog is None else float(cog)
+        if static := ship_type(p):
+            self._static(*static)
+        return position(p)
 
-    def _static(self, mmsi: str, ship_type: Any) -> None:
-        if _commercial(ship_type) and 201_000_000 <= int(mmsi) <= 775_999_999:
+    def _static(self, mmsi: str, type_: Any) -> None:
+        if _commercial(type_) and int(mmsi) in SHIP_MMSI:
             self.commercial[mmsi] = 1
         elif self.commercial.pop(mmsi, None):
             self.tracks.pop(mmsi, None)  # an open gap stays, and closes at the next fix
@@ -141,7 +124,7 @@ class DarkGap:
         for b in [b for b in self.heard if clock - b * BUCKET >= KEEP]:
             del self.heard[b]
         if self.tick % 60 == 0:
-            log.info("%s: %d tracks, %d open gaps; in the last hour %d late and %d malformed", _iso(clock), len(self.tracks), len(self.open), self.late, self.malformed)
+            log.info("%s: %d tracks, %d open gaps; in the last hour %d late and %d malformed", iso(clock), len(self.tracks), len(self.open), self.late, self.malformed)
             self.late = self.malformed = 0
 
     def _find_mass_silence(self, clock: int, down: set[str]) -> None:
@@ -161,7 +144,7 @@ class DarkGap:
                 spans[-1][1] = end
             else:
                 spans.append([end - MASS_WINDOW, end])
-                log.warning("%s: %d of %d vessels silent together around %s, their gaps are ignored", region, n, n + heard.get(region, 0), _iso(end))
+                log.warning("%s: %d of %d vessels silent together around %s, their gaps are ignored", region, n, n + heard.get(region, 0), iso(end))
             for g in self.open.values():
                 if g["region"] == region:
                     g["end_uncertain"] = True  # it may have come back unheard
@@ -183,7 +166,7 @@ class DarkGap:
             del self.open[mmsi]
             nm = h3.great_circle_distance((gap["start_lat"], gap["start_lon"]), (lat, lon), unit="km") / 1.852
             gap |= {
-                "gap_end": _iso(t), "end_lat": lat, "end_lon": lon, "end_region": region, "distance_nm": round(nm, 2),
+                "gap_end": iso(t), "end_lat": lat, "end_lon": lon, "end_region": region, "distance_nm": round(nm, 2),
                 "implied_speed_kn": round(nm / ((t - gap["start"]) / 3_600_000), 2),
                 "end_uncertain": gap["end_uncertain"] or self._silent(gap["region"], clock),
             }
@@ -210,7 +193,7 @@ class DarkGap:
         if any(a <= tr["t"] < b for a, b in spans):
             return
         self.open[mmsi] = gap = {
-            "start": tr["t"], "gap_start": _iso(tr["t"]), "region": tr["region"], "start_lat": tr["lat"], "start_lon": tr["lon"],
+            "start": tr["t"], "gap_start": iso(tr["t"]), "region": tr["region"], "start_lat": tr["lat"], "start_lon": tr["lon"],
             "start_sog": tr["sog"], "start_cog": tr["cog"], **self._evidence(mmsi, tr, clock), "gap_end": None, "end_lat": None,
             "end_lon": None, "end_region": None, "distance_nm": None, "implied_speed_kn": None, "end_uncertain": any(a > tr["t"] for a, _ in spans),
         }

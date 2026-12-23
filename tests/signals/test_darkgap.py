@@ -11,7 +11,8 @@ from vigie.archive import to_record
 from vigie.config import Settings, load_regions
 from vigie.envelope import make_envelope
 from vigie.heartbeat import Heartbeat
-from vigie.signals import darkgap, engine
+from vigie.signals import ais as ais_messages
+from vigie.signals import engine
 from vigie.signals.darkgap import DarkGap, load_coverage
 from vigie.signals.engine import run_signal
 
@@ -237,7 +238,7 @@ def test_bad_records_are_skipped():
 
 def test_message_types_match_staging():
     sql = pytest.importorskip("vigie.lake.staging_sql")
-    assert darkgap.POSITION_TYPES == sql.POSITION_TYPES
+    assert ais_messages.POSITION_TYPES == sql.POSITION_TYPES
 
 
 def test_shipped_coverage_file():

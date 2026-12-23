@@ -139,4 +139,5 @@ def test_archiver_subscribes_to_signal_topics(monkeypatch):
     seen = []
     monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", lambda *topics, **kw: seen.extend(topics))
     archive._kafka_consumer(Settings())
-    assert set(seen) == {"raw.ais", "raw.adsb", "raw.gdelt", "signal.gps_jamming", "signal.ais_gap"}
+    assert set(seen) == {"raw.ais", "raw.adsb", "raw.gdelt", "signal.gps_jamming", "signal.ais_gap", "signal.loitering", "signal.rendezvous",
+                         "signal.military_air"}

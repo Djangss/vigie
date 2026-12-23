@@ -11,6 +11,9 @@ sources:
       - name: gdelt_event
       - name: signal_gps_jamming
       - name: signal_ais_gap
+      - name: signal_loitering
+      - name: signal_rendezvous
+      - name: signal_military_air
       - name: source_gap
   - name: reference
     database: lake

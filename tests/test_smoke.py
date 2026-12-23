@@ -14,6 +14,9 @@ from vigie.heartbeat import Heartbeat
 from vigie.signals import engine
 from vigie.signals.darkgap import DarkGap
 from vigie.signals.jamming import Jamming
+from vigie.signals.loitering import Loitering
+from vigie.signals.military import Military
+from vigie.signals.rendezvous import Rendezvous
 
 pytestmark = [pytest.mark.integration, pytest.mark.skipif(not os.environ.get("VIGIE_IT"), reason="VIGIE_IT not set")]
 BOOTSTRAP = "localhost:19092"
@@ -39,7 +42,7 @@ async def test_envelopes_reach_parquet(tmp_path, monkeypatch):
     assert topics >= set(ALL_TOPICS.values())
 
 
-@pytest.mark.parametrize("cls", [Jamming, DarkGap])
+@pytest.mark.parametrize("cls", [Jamming, DarkGap, Loitering, Rendezvous, Military])
 async def test_signal_service_starts_and_restarts(tmp_path, monkeypatch, cls):
     monkeypatch.setattr(engine, "SNAPSHOT_S", 0)
     s, signal = Settings(kafka_bootstrap=BOOTSTRAP, state_dir=tmp_path), cls(load_regions(Settings().regions_path))

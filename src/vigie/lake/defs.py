@@ -71,6 +71,9 @@ def _staged(topic: str, name: str | None = None):
 staged_ais, staged_adsb, staged_gdelt = (_staged(t) for t in ("raw.ais", "raw.adsb", "raw.gdelt"))
 staged_gps_jamming = _staged("signal.gps_jamming", "staged_signal_gps_jamming")
 staged_ais_gap = _staged("signal.ais_gap", "staged_signal_ais_gap")
+staged_loitering = _staged("signal.loitering", "staged_signal_loitering")
+staged_rendezvous = _staged("signal.rendezvous", "staged_signal_rendezvous")
+staged_military_air = _staged("signal.military_air", "staged_signal_military_air")
 staged_adsb_history = _staged("history.adsb", "staged_adsb_history")  # one-off gap backfill: run by a Dagster backfill
 
 
@@ -115,8 +118,12 @@ checks = [c for a, t in ((staged_ais, "raw.ais"), (staged_adsb, "raw.adsb"), (st
 checks += _checks(staged_adsb_history, "history.adsb", balance_only=True)
 checks += _checks(staged_gps_jamming, "signal.gps_jamming", balance_only=True)
 checks += _checks(staged_ais_gap, "signal.ais_gap", balance_only=True)
+checks += _checks(staged_loitering, "signal.loitering", balance_only=True)
+checks += _checks(staged_rendezvous, "signal.rendezvous", balance_only=True)
+checks += _checks(staged_military_air, "signal.military_air", balance_only=True)
 
-HOURLY_STAGED = [staged_ais, staged_adsb, staged_gdelt, staged_gps_jamming, staged_ais_gap]
+HOURLY_STAGED = [staged_ais, staged_adsb, staged_gdelt, staged_gps_jamming, staged_ais_gap, staged_loitering, staged_rendezvous,
+                 staged_military_air]
 
 # in-process: one DuckDB at a time in the 3g daemon container, and no concurrent Iceberg commits within a run
 stage_job = define_asset_job("stage_job", selection=HOURLY_STAGED,

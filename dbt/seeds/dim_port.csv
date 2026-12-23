@@ -1,1 +1,490 @@
 wpi_number,port_name,country_code,lat,lon,harbor_size,harbor_type,region
+22920,Mosjoen,Norway,65.858889,13.170833,Very Small,River (Natural),baltic
+22940,Tjotta,Norway,65.821111,12.433333,Very Small,Coastal (Natural),baltic
+22990,Bronnoysund,Norway,65.468056,12.196111,Very Small,Coastal (Natural),baltic
+23020,Berg,Norway,65.365278,12.196667,Very Small,Coastal (Natural),baltic
+23040,Rorvik,Norway,64.864722,11.251944,Very Small,Coastal (Natural),baltic
+23046,Salsbruket,Norway,64.797778,11.860278,Small,Coastal (Natural),baltic
+23050,Namsos,Norway,64.458333,11.509444,Small,Coastal (Natural),baltic
+23053,Malm,Norway,64.067222,11.2275,Very Small,River (Natural),baltic
+23055,Steinkjer,Norway,64.01,11.478611,Very Small,Coastal (Natural),baltic
+23058,Djupviken,Norway,63.787778,11.427222,Small,Coastal (Natural),baltic
+23060,Levanger,Norway,63.754722,11.293333,Very Small,River (Natural),baltic
+23065,Fiborgtangen,Norway,63.717643,11.147972,,,baltic
+23070,Langstein,Norway,63.548611,10.89,Very Small,Coastal (Natural),baltic
+23075,Muruvik,Norway,63.441389,10.841389,Very Small,Coastal (Natural),baltic
+23080,Hommelvik,Norway,63.416667,10.8,Very Small,Coastal (Natural),baltic
+23090,Trondheim,Norway,63.448333,10.401667,Medium,Coastal (Natural),baltic
+23095,Orkanger,Norway,63.316667,9.85,Small,Coastal (Natural),baltic
+23660,Brevik,Norway,59.066667,9.7,Small,Coastal (Natural),baltic
+23670,Porsgrunn,Norway,59.147222,9.653889,Small,River (Natural),baltic
+23680,Skien,Norway,59.199722,9.603611,Small,River (Natural),baltic
+23700,Larvik,Norway,59.038056,10.031111,Small,Coastal (Breakwater),baltic
+23710,Sandefjorden,Norway,59.100556,10.233056,Small,River (Basins),baltic
+23720,Tonsberg,Norway,59.262222,10.41,Very Small,Canal or Lake,baltic
+23730,Valloy,Norway,59.258056,10.49,Very Small,Open Roadstead,baltic
+23736,Slagenstangen,Norway,59.327778,10.519444,Very Small,Open Roadstead,baltic
+23750,Horten,Norway,59.416667,10.5,Medium,Coastal (Natural),baltic
+23760,Holmestrand,Norway,59.490556,10.326667,Very Small,Coastal (Breakwater),baltic
+23770,Svelvik,Norway,59.620278,10.411389,Very Small,Coastal (Natural),baltic
+23780,Drammen,Norway,59.733333,10.25,Medium,Coastal (Breakwater),baltic
+23790,Storsteilene,Norway,59.816667,10.6075,Very Small,Coastal (Natural),baltic
+23810,Oslo,Norway,59.898056,10.745556,Large,Coastal (Natural),baltic
+23817,Fagerstrand,Norway,59.733056,10.584722,Small,Open Roadstead,baltic
+23820,Drobak,Norway,59.660556,10.625,Very Small,Coastal (Breakwater),baltic
+23823,Tofte,Norway,59.544167,10.570556,Very Small,Coastal (Natural),baltic
+23829,Kambo,Norway,59.473056,10.679722,Very Small,Coastal (Natural),baltic
+23830,Moss,Norway,59.440556,10.655278,Small,Coastal (Natural),baltic
+23835,Sarpsborg,Norway,59.266667,11.1,Very Small,River (Natural),baltic
+23840,Fredrikstad,Norway,59.179167,10.952778,Small,River (Natural),baltic
+23850,Halden,Norway,59.116667,11.383333,Small,River (Natural),baltic
+23870,Stromstad,Sweden,58.933333,11.166667,Very Small,Coastal (Breakwater),baltic
+23890,Grebbestad,Sweden,58.676944,11.247778,Very Small,Coastal (Natural),baltic
+23900,Fjallbacka,Sweden,58.600278,11.277222,Very Small,Coastal (Natural),baltic
+23905,Bovallstrand,Sweden,58.483333,11.333333,Very Small,Coastal (Natural),baltic
+23910,Hunnebostrand,Sweden,58.437778,11.286111,Very Small,Coastal (Natural),baltic
+23950,Brofjorden,Sweden,58.360278,11.421111,Small,Coastal (Natural),baltic
+23970,Lysekil,Sweden,58.271389,11.444167,Very Small,Coastal (Breakwater),baltic
+23990,Uddevalla,Sweden,58.334722,11.8775,Medium,River (Basins),baltic
+24000,Stenungsund,Sweden,58.079722,11.8,Very Small,Open Roadstead,baltic
+24010,Marstrand,Sweden,57.883889,11.588333,Very Small,Coastal (Natural),baltic
+24020,Goteborg,Sweden,57.709722,11.954722,Large,River (Tide Gates),baltic
+24030,Varberg,Sweden,57.108889,12.2325,Medium,Coastal (Breakwater),baltic
+24040,Falkenberg,Sweden,56.881667,12.466111,Medium,Coastal (Breakwater),baltic
+24050,Halmstad,Sweden,56.666667,12.866667,Small,Coastal (Breakwater),baltic
+24100,Hoganas,Sweden,56.196667,12.544722,Very Small,Coastal (Breakwater),baltic
+24120,Helsingborg,Sweden,56.035278,12.687778,Medium,Coastal (Breakwater),baltic
+24180,Landskrona,Sweden,55.859722,12.826667,Small,Coastal (Natural),baltic
+24210,Malmo,Sweden,55.623333,12.984722,Large,Coastal (Breakwater),baltic
+24220,Limhamn,Sweden,55.591111,12.918333,Very Small,Coastal (Breakwater),baltic
+24250,Trelleborg,Sweden,55.36,13.150556,Small,Coastal (Breakwater),baltic
+24260,Ystad,Sweden,55.418333,13.818056,Small,Coastal (Breakwater),baltic
+24280,Simrishamn,Sweden,55.558333,14.358056,Small,Coastal (Tide Gates),baltic
+24300,Ahus,Sweden,55.9275,14.328056,Small,River (Basins),baltic
+24310,Solvesborg,Sweden,56.045556,14.586389,Small,Coastal (Natural),baltic
+24370,Karlshamn,Sweden,56.152778,14.869167,Medium,River (Natural),baltic
+24440,Ronneby,Sweden,56.172778,15.301389,Small,River (Natural),baltic
+24460,Karlskrona,Sweden,56.166667,15.6,Very Small,Coastal (Breakwater),baltic
+24530,Bergkvara,Sweden,56.383333,16.1,Very Small,Open Roadstead,baltic
+24570,Kalmar,Sweden,56.666667,16.366667,Very Small,Coastal (Breakwater),baltic
+24635,Stora Jatterson,Sweden,57.1,16.566667,Very Small,Open Roadstead,baltic
+24690,Oskarshamn,Sweden,57.266667,16.45,Small,Coastal (Natural),baltic
+24720,Figeholm,Sweden,57.366667,16.5,Very Small,Coastal (Natural),baltic
+24790,Degerhamn,Sweden,56.35,16.416667,Very Small,Coastal (Breakwater),baltic
+24810,Ronehamn,Sweden,57.116667,18.5,Small,Coastal (Natural),baltic
+24840,Slite,Sweden,57.7,18.816667,Small,Open Roadstead,baltic
+24900,Farosund,Sweden,57.916667,19.05,Small,Coastal (Natural),baltic
+24940,Storugns,Sweden,57.833333,18.8,Very Small,Open Roadstead,baltic
+24950,Visby,Sweden,57.633333,18.283333,Small,Coastal (Breakwater),baltic
+24960,Klintehamn,Sweden,57.383333,18.2,Very Small,Coastal (Breakwater),baltic
+25050,Verkeback,Sweden,57.733333,16.533333,Very Small,Coastal (Natural),baltic
+25060,Vastervik,Sweden,57.766667,16.65,Small,Coastal (Breakwater),baltic
+25190,Norrkoping,Sweden,58.583333,16.2,Medium,River (Natural),baltic
+25280,Oxelosund,Sweden,58.666667,17.116667,Small,Coastal (Natural),baltic
+25290,Nykoping,Sweden,58.75,17.016667,Small,River (Basins),baltic
+25320,Sodertalje,Sweden,59.183333,17.65,Small,Canal or Lake,baltic
+25330,Nynashamn,Sweden,58.9,17.966667,Small,Coastal (Natural),baltic
+25360,Gustavsberg,Sweden,59.316667,18.383333,Very Small,Coastal (Natural),baltic
+25370,Sandhamn,Sweden,59.283333,18.916667,Very Small,Coastal (Natural),baltic
+25380,Stockholm,Sweden,59.333333,18.05,Large,Coastal (Breakwater),baltic
+25395,Vasteras,Sweden,59.616667,16.55,Medium,Canal or Lake,baltic
+25440,Grisslehamn,Sweden,60.1,18.816667,Very Small,Coastal (Natural),baltic
+25460,Hallstavik,Sweden,60.05,18.583333,Very Small,River (Basins),baltic
+25480,Hargshamn,Sweden,60.183333,18.45,Very Small,Coastal (Natural),baltic
+25550,Skutskar,Sweden,60.65,17.4,Small,Coastal (Natural),baltic
+25570,Karskar,Sweden,60.683333,17.266667,Very Small,Coastal (Natural),baltic
+25590,Gavle,Sweden,60.683333,17.166667,Small,Coastal (Natural),baltic
+25610,Norrsundet,Sweden,60.933333,17.166667,Very Small,Coastal (Natural),baltic
+25640,Vallvik,Sweden,61.183333,17.166667,Small,Coastal (Natural),baltic
+25700,Sandarne,Sweden,61.266667,17.183333,Small,Coastal (Natural),baltic
+25720,Soderhamn,Sweden,61.3,17.083333,Small,River (Natural),baltic
+25760,Iggesund,Sweden,61.65,17.083333,Very Small,Coastal (Natural),baltic
+25780,Hudiksvall,Sweden,61.733333,17.116667,Small,River (Basins),baltic
+25800,Stocka,Sweden,61.9,17.35,Very Small,Coastal (Natural),baltic
+25900,Stockvik,Sweden,62.333333,17.383333,Very Small,Coastal (Natural),baltic
+25910,Sundsvall,Sweden,62.383333,17.35,Medium,Coastal (Natural),baltic
+26140,Vivstavarv,Sweden,62.483333,17.35,Very Small,Coastal (Natural),baltic
+26180,Soraker,Sweden,62.5,17.5,Very Small,Coastal (Natural),baltic
+26240,Harnosand,Sweden,62.633333,17.933333,Small,Coastal (Natural),baltic
+26280,Ulvvik,Sweden,62.666667,17.866667,Very Small,Coastal (Natural),baltic
+26290,Utansjo,Sweden,62.766667,17.933333,Very Small,Coastal (Natural),baltic
+26310,Gustavsvik,Sweden,62.833333,17.883333,Very Small,Coastal (Natural),baltic
+26340,Lunde,Sweden,62.883333,17.883333,Very Small,Coastal (Natural),baltic
+26380,Kramfors,Sweden,62.933333,17.8,Very Small,Coastal (Natural),baltic
+26420,Vaja,Sweden,62.983333,17.716667,Very Small,River (Natural),baltic
+26430,Bollstabruk,Sweden,63.0,17.7,Very Small,Coastal (Natural),baltic
+26710,Kopmanholmen,Sweden,63.166667,18.583333,Very Small,Coastal (Natural),baltic
+26720,Domsjo,Sweden,63.266667,18.733333,Very Small,Coastal (Natural),baltic
+26730,Ornskoldsvik,Sweden,63.283333,18.716667,Small,Coastal (Breakwater),baltic
+26790,Husum,Sweden,63.333333,19.15,Very Small,Coastal (Natural),baltic
+26800,Rundvik,Sweden,63.533333,19.45,Very Small,Coastal (Natural),baltic
+26810,Nordmaling,Sweden,63.566667,19.483333,Very Small,Coastal (Natural),baltic
+26880,Obbola,Sweden,63.7,20.333333,Very Small,Coastal (Natural),baltic
+26890,Umea Hamn,Sweden,63.7,20.35,Small,Coastal (Breakwater),baltic
+26990,Gumbodahamn,Sweden,64.233333,21.1,Very Small,River (Basins),baltic
+27080,Skelleftehamn,Sweden,64.683333,21.233333,Small,Coastal (Natural),baltic
+27090,Kagehamn,Sweden,64.833333,21.033333,Very Small,Coastal (Natural),baltic
+27130,Brannfors,Sweden,65.016667,21.383333,Very Small,Coastal (Natural),baltic
+27190,Pitea,Sweden,65.316667,21.483333,Small,Coastal (Natural),baltic
+27220,Lulea,Sweden,65.583333,22.166667,Medium,Coastal (Natural),baltic
+27250,Torehamn,Sweden,65.9,22.65,Very Small,Coastal (Natural),baltic
+27280,Karlsborg,Sweden,65.8,23.283333,Medium,Coastal (Natural),baltic
+27330,Sandvik,Sweden,65.733333,23.766667,Very Small,Coastal (Natural),baltic
+27400,Tornio,Finland,65.766667,24.166667,Small,River (Natural),baltic
+27410,Kemi,Finland,65.733333,24.566667,Small,Coastal (Natural),baltic
+27520,Oulu,Finland,65.016667,25.4,Large,River (Natural),baltic
+27530,Raahe,Finland,64.683333,24.416667,Small,Coastal (Breakwater),baltic
+27535,Veitsiluoto,Finland,65.7,24.616667,Small,Coastal (Natural),baltic
+27537,Rahja,Finland,64.217778,23.679722,Very Small,Coastal (Breakwater),baltic
+27540,Himanka,Finland,64.0,23.65,Small,Coastal (Natural),baltic
+27560,Kokkola,Finland,63.85,23.016667,Large,Coastal (Natural),baltic
+27570,Pietarsaari,Finland,63.683333,22.666667,Medium,Coastal (Natural),baltic
+27580,Nykarleby,Finland,63.516667,22.533333,Very Small,River (Basins),baltic
+27590,Kantlax,Finland,63.416667,22.283333,Very Small,Open Roadstead,baltic
+27610,Hellnas,Finland,63.283333,22.233333,Very Small,Open Roadstead,baltic
+27650,Vaasa,Finland,63.1,21.583333,Medium,Coastal (Natural),baltic
+27670,Kaskinen,Finland,62.383333,21.233333,Medium,Coastal (Natural),baltic
+27680,Kristinestad,Finland,62.283333,21.4,Medium,Coastal (Natural),baltic
+27740,Pori,Finland,61.483333,21.8,Large,Coastal (Natural),baltic
+27750,Mantyluoto,Finland,61.6,21.483333,Medium,Coastal (Breakwater),baltic
+27755,Tahkoluoto,Finland,61.633333,21.4,Very Small,Open Roadstead,baltic
+27780,Rauma,Finland,61.125,21.446111,Medium,Coastal (Breakwater),baltic
+27790,Uusikaupunki,Finland,60.8,21.4,Small,Coastal (Breakwater),baltic
+27805,Naantali,Finland,60.466667,22.016667,Very Small,Coastal (Natural),baltic
+27820,Turku,Finland,60.45,22.233333,Medium,River (Basins),baltic
+27825,Uto,Finland,59.783333,21.366667,Small,Coastal (Natural),baltic
+27850,Tolkkinen,Finland,60.033333,25.583333,Very Small,Coastal (Breakwater),baltic
+27870,Signilskar,Finland,60.2,19.333333,Very Small,Coastal (Natural),baltic
+27920,Mariehamn,Finland,60.1,19.916667,Small,Coastal (Natural),baltic
+27990,Pargas,Finland,60.283333,22.066667,Very Small,Coastal (Natural),baltic
+28140,Hanko,Finland,59.816667,22.95,Small,Coastal (Breakwater),baltic
+28170,Ekenas,Finland,59.983333,23.433333,Small,Coastal (Natural),baltic
+28180,Jussaro,Finland,59.833333,23.566667,Very Small,Coastal (Natural),baltic
+28185,Porkkala,Finland,60.083333,24.383333,Very Small,Coastal (Natural),baltic
+28187,Inkoo,Finland,60.016667,23.916667,Very Small,River (Basins),baltic
+28190,Helsinki,Finland,60.166667,24.966667,Large,Coastal (Breakwater),baltic
+28210,Porvoo,Finland,60.3,25.633333,Very Small,River (Natural),baltic
+28220,Loviisa,Finland,60.45,26.233333,Very Small,Coastal (Natural),baltic
+28230,Kotka,Finland,60.466667,26.966667,Large,Coastal (Breakwater),baltic
+28240,Hamina,Finland,60.566667,27.2,Small,Coastal (Natural),baltic
+28300,Vyborg,Russia,60.716667,28.75,Medium,Coastal (Natural),baltic
+28310,Gavan Vysotsk,Russia,60.616667,28.566667,Small,Canal or Lake,baltic
+28360,Primorsk,Russia,60.366667,28.633333,Very Small,Open Roadstead,baltic
+28370,Sankt-Peterburg,Russia,59.933333,30.3,Large,Coastal (Breakwater),baltic
+28390,Lomonosov,Russia,59.916667,29.766667,Very Small,Coastal (Natural),baltic
+28400,Kronshtadt,Russia,59.983333,29.783333,Small,Coastal (Breakwater),baltic
+28410,Ust Luga,Russia,59.666667,28.316667,Very Small,River (Natural),baltic
+28425,Sillamae,Estonia,59.42612,27.73945,Large,Coastal (Breakwater),baltic
+28440,Kunda,Estonia,59.527775,26.547196,Very Small,Coastal (Breakwater),baltic
+28460,Loksa,Estonia,59.583392,25.698938,Very Small,Coastal (Breakwater),baltic
+28480,Vanasadam - Port of Tallinn,Estonia,59.450128,24.766676,Large,Coastal (Breakwater),baltic
+28482,Miiduranna,Estonia,59.499402,24.816063,Small,Coastal (Breakwater),baltic
+28484,Muuga-Port of Tallin,Estonia,59.500042,24.966693,Large,Coastal (Breakwater),baltic
+28490,Paljassaare,Estonia,59.459102,24.70564,Medium,Coastal (Breakwater),baltic
+28492,Lahesuu,Estonia,59.457056,24.703003,Very Small,Coastal (Breakwater),baltic
+28496,Meeruse,Estonia,59.45087,24.6722,Very Small,Coastal (Breakwater),baltic
+28498,Bekkeri,Estonia,59.45454,24.66745,Very Small,Coastal (Breakwater),baltic
+28500,Vene-Balti,Estonia,59.45696,24.65636,Small,Coastal (Breakwater),baltic
+28505,Paldiski South Harbor,Estonia,59.333343,24.081111,Large,Coastal (Breakwater),baltic
+28506,Paldiski Northern Port,Estonia,59.349752,24.047504,Small,Coastal (Breakwater),baltic
+28515,Rohukula,Estonia,58.90606,23.423923,Very Small,Coastal (Breakwater),baltic
+28520,Heltermaa,Estonia,58.866684,23.048341,Very Small,Coastal (Breakwater),baltic
+28525,Saaremaa sadam,Estonia,58.536129,22.236096,Very Small,Coastal (Breakwater),baltic
+28530,Roomassaare,Estonia,58.21504,22.50695,Very Small,Coastal (Breakwater),baltic
+28540,Virtsu,Estonia,58.575016,23.510001,Very Small,Coastal (Breakwater),baltic
+28550,Parnu,Estonia,58.383351,24.480001,Small,River (Natural),baltic
+28605,Salacgriva,Latvia,57.7,24.366667,Very Small,River (Natural),baltic
+28610,Riga,Latvia,56.95,24.1,Large,River (Natural),baltic
+28615,Lielupe,Latvia,57.0,23.433333,Very Small,River (Natural),baltic
+28620,Ventspils,Latvia,57.4,21.533333,Medium,Coastal (Breakwater),baltic
+28640,Liepaja,Latvia,56.516667,21.016667,Medium,Coastal (Breakwater),baltic
+28654,Butinge Oil Terminal,Lithuania,56.033333,20.95,Very Small,Open Roadstead,baltic
+28660,Klaipeda,Lithuania,55.716667,21.116667,Medium,River (Natural),baltic
+28680,Baltiysk,Russia,54.633333,19.9,Small,Coastal (Breakwater),baltic
+28690,Kaliningrad,Russia,54.7,20.483333,Medium,River (Basins),baltic
+28710,Gdansk,Poland,54.35,18.666667,Large,Canal or Lake,baltic
+28715,Port Polnochny,Poland,54.4,18.716667,Medium,Coastal (Breakwater),baltic
+28720,Nowy Port,Poland,54.416667,18.666667,Small,Canal or Lake,baltic
+28740,Gdynia,Poland,54.533333,18.55,Large,Coastal (Breakwater),baltic
+28750,Police,Poland,53.566667,14.566667,Small,Coastal (Natural),baltic
+28770,Ustka,Poland,54.583333,16.85,Small,River (Natural),baltic
+28790,Darlowo,Poland,54.433333,16.416667,Very Small,River (Basins),baltic
+28800,Kolobrzeg,Poland,54.216667,15.55,Very Small,River (Natural),baltic
+28820,Swinoujscie,Poland,53.916667,14.266667,Small,River (Natural),baltic
+28828,Wolgast,Germany,54.05,13.783333,Very Small,River (Natural),baltic
+28840,Sassnitz,Germany,54.516667,13.65,Very Small,Open Roadstead,baltic
+28848,Stralsund,Germany,54.316667,13.1,Very Small,Coastal (Breakwater),baltic
+28860,Rostock,Germany,54.1,12.133333,Large,River (Natural),baltic
+28870,Wismar,Germany,53.9,11.466667,Small,Coastal (Natural),baltic
+28880,Lubeck-Travemunde,Germany,53.966667,10.883333,Small,River (Natural),baltic
+28890,Lubeck,Germany,53.883333,10.7,Medium,Canal or Lake,baltic
+28900,Neustadt,Germany,54.1,10.816667,Very Small,River (Natural),baltic
+28912,Orth,Germany,54.45,11.05,Very Small,Coastal (Breakwater),baltic
+28920,Heiligenhafen,Germany,54.366667,10.983333,Very Small,Coastal (Breakwater),baltic
+28930,Kiel,Germany,54.316667,10.133333,Large,River (Basins),baltic
+28950,Eckernforde,Germany,54.483333,9.833333,Small,River (Basins),baltic
+28955,Kappeln,Germany,54.666667,9.933333,Very Small,River (Natural),baltic
+29085,Nekso,Denmark,55.066667,15.133333,Very Small,Coastal (Breakwater),baltic
+29110,Ronne,Denmark,55.1,14.7,Small,Coastal (Breakwater),baltic
+29120,Hasle,Denmark,55.183333,14.7,Very Small,Coastal (Breakwater),baltic
+29130,Christianso Harbor,Denmark,55.316667,15.183333,Very Small,Coastal (Breakwater),baltic
+29180,Fakse Ladeplads Havn,Denmark,55.216667,12.166667,Very Small,Coastal (Breakwater),baltic
+29220,Koge,Denmark,55.45,12.2,Very Small,Coastal (Breakwater),baltic
+29230,Kobenhavn,Denmark,55.7,12.616667,Large,Coastal (Breakwater),baltic
+29260,Tuborg,Denmark,55.716667,12.583333,Very Small,Coastal (Breakwater),baltic
+29350,Helsingor,Denmark,56.033333,12.616667,Very Small,Coastal (Breakwater),baltic
+29390,Hundested Havn,Denmark,55.966667,11.85,Very Small,Coastal (Breakwater),baltic
+29410,Frederiksvaerk,Denmark,55.966667,12.016667,Very Small,Coastal (Breakwater),baltic
+29420,Frederikssund,Denmark,55.833333,12.05,Very Small,Coastal (Breakwater),baltic
+29435,Kyndbyvaerkets,Denmark,55.816667,11.883333,Very Small,Coastal (Breakwater),baltic
+29440,Holbaek,Denmark,55.716667,11.716667,Very Small,Coastal (Breakwater),baltic
+29455,Nykobing (Mor),Denmark,56.766667,11.866667,Very Small,Coastal (Breakwater),baltic
+29490,Kalundborg,Denmark,55.683333,11.1,Small,Coastal (Breakwater),baltic
+29520,Korsor,Denmark,55.333333,11.133333,Small,Coastal (Breakwater),baltic
+29530,Skaelskor,Denmark,55.25,11.3,Very Small,Coastal (Breakwater),baltic
+29545,Stigsnaesvaerkets Havn,Denmark,55.2,11.25,Very Small,Open Roadstead,baltic
+29546,Gulfhaven,Denmark,55.2,11.266667,Very Small,Open Roadstead,baltic
+29555,Naestved,Denmark,55.233333,11.75,Small,River (Basins),baltic
+29560,Vordingborg,Denmark,55.0,11.9,Very Small,Coastal (Natural),baltic
+29580,Stubbekobing,Denmark,54.883333,12.05,Small,Coastal (Breakwater),baltic
+29600,Stege,Denmark,54.983333,12.283333,Very Small,Coastal (Breakwater),baltic
+29630,Nykobing,Denmark,54.766667,11.866667,Small,River (Natural),baltic
+29660,Sakskobing,Denmark,54.8,11.633333,Small,Coastal (Natural),baltic
+29670,Bandholm,Denmark,54.833333,11.5,Small,Coastal (Breakwater),baltic
+29700,Nakskov,Denmark,54.833333,11.133333,Small,Coastal (Natural),baltic
+29710,Rodby Havn,Denmark,54.65,11.35,Very Small,Coastal (Breakwater),baltic
+29720,Nysted,Denmark,54.666667,11.733333,Very Small,Coastal (Breakwater),baltic
+29760,Rudkobing,Denmark,54.95,10.716667,Small,Coastal (Breakwater),baltic
+29790,Marstal,Denmark,54.916667,10.333333,Small,Coastal (Breakwater),baltic
+29800,Aeroskobing,Denmark,54.883333,10.416667,Very Small,Coastal (Breakwater),baltic
+29830,Svendborg,Denmark,55.066667,10.616667,Small,Coastal (Natural),baltic
+29860,Nyborg,Denmark,55.316667,10.8,Small,Coastal (Breakwater),baltic
+29870,Kerteminde,Denmark,55.45,10.666667,Very Small,Coastal (Breakwater),baltic
+29880,Odense,Denmark,55.416667,10.383333,Small,Canal or Lake,baltic
+29905,Skaerbaek,Denmark,55.516667,9.616667,Very Small,Open Roadstead,baltic
+29910,Middelfart,Denmark,55.5,9.733333,Small,Coastal (Breakwater),baltic
+29930,Assens,Denmark,55.266667,9.883333,Small,Coastal (Breakwater),baltic
+29940,Faborg,Denmark,55.1,10.25,Small,Coastal (Natural),baltic
+30060,Sonderborg,Denmark,54.916667,9.783333,Small,River (Natural),baltic
+30095,Augustenborg,Denmark,54.95,9.866667,Small,Coastal (Natural),baltic
+30120,Haderslev,Denmark,55.25,9.5,Small,River (Basins),baltic
+30160,Kolding,Denmark,55.483333,9.5,Small,River (Basins),baltic
+30170,Fredericia,Denmark,55.566667,9.766667,Small,Coastal (Natural),baltic
+30190,Vejle,Denmark,55.716667,9.55,Small,Coastal (Natural),baltic
+30230,Horsens,Denmark,55.866667,9.85,Very Small,Coastal (Breakwater),baltic
+30260,Arhus,Denmark,56.15,10.216667,Medium,Coastal (Breakwater),baltic
+30285,Studstrup,Denmark,56.25,10.35,Medium,Coastal (Natural),baltic
+30290,Grenaa Havn,Denmark,56.416667,10.933333,Very Small,Coastal (Breakwater),baltic
+30330,Randers,Denmark,56.466667,10.05,Small,River (Natural),baltic
+30340,Hadsund,Denmark,56.716667,10.116667,Very Small,Coastal (Natural),baltic
+30350,Mariager,Denmark,56.65,9.983333,Very Small,Coastal (Natural),baltic
+30360,Hobro,Denmark,56.633333,9.8,Very Small,River (Natural),baltic
+30380,Hals,Denmark,56.983333,10.316667,Very Small,River (Natural),baltic
+30400,Alborg,Denmark,57.05,9.933333,Small,River (Natural),baltic
+30430,Frederikshavn,Denmark,57.433333,10.55,Small,Coastal (Breakwater),baltic
+30440,Skagen Havn,Denmark,57.716667,10.6,Small,Coastal (Breakwater),baltic
+30450,Hirtshals,Denmark,57.6,9.966667,Very Small,Coastal (Breakwater),baltic
+30725,Itzehoe,Germany,53.916667,9.516667,Very Small,River (Natural),baltic
+30730,Rendsburg,Germany,54.3,9.683333,Small,Canal or Lake,baltic
+30780,Hamburg,Germany,53.55,9.933333,Large,Canal or Lake,baltic
+30785,Butzfleth,Germany,53.65,9.516667,Small,Open Roadstead,baltic
+43210,Rodhos,Greece,36.45,28.233333,Small,Coastal (Breakwater),east_med
+43388,Ambarli,Turkey,40.966667,28.7,Very Small,Coastal (Natural),black_sea
+43390,Tekirdag,Turkey,40.983333,27.516667,Very Small,Canal or Lake,black_sea
+43420,Istanbul,Turkey,41.016667,28.966667,Large,Canal or Lake,black_sea
+43430,Defterdar Burnu,Turkey,41.05,29.033333,Very Small,Coastal (Natural),black_sea
+43435,Istinye,Turkey,41.116667,29.05,Very Small,Coastal (Natural),black_sea
+43500,Burgas,Bulgaria,42.483333,27.483333,Small,Coastal (Breakwater),black_sea
+43510,Varna,Bulgaria,43.183333,27.966667,Large,Coastal (Breakwater),black_sea
+43550,Mangalia,Romania,43.816667,28.583333,Very Small,Coastal (Breakwater),black_sea
+43558,Basarabi,Romania,44.166667,28.433333,Very Small,River (Natural),black_sea
+43560,Constanta,Romania,44.166667,28.65,Medium,Coastal (Breakwater),black_sea
+43562,Medgidia,Romania,44.25,28.266667,Very Small,Canal or Lake,black_sea
+43565,Danube-Black Sea Canal,Romania,44.266667,28.183333,Medium,Canal or Lake,black_sea
+43566,Cernavoda,Romania,44.333333,28.05,Very Small,River (Natural),black_sea
+43568,Midia,Romania,44.35,28.666667,Very Small,Open Roadstead,black_sea
+43570,Sulina,Romania,45.166667,29.666667,Very Small,River (Natural),black_sea
+43572,Tulcea,Romania,45.166667,28.816667,Very Small,River (Natural),black_sea
+43590,Braila,Romania,45.25,27.983333,Very Small,River (Natural),black_sea
+43600,Galati,Romania,45.416667,28.083333,Small,River (Natural),black_sea
+43625,Izmayil,Ukraine,45.333333,28.85,Very Small,River (Natural),black_sea
+43645,Illichivsk,Ukraine,46.3,30.65,Large,Coastal (Breakwater),black_sea
+43650,Odesa,Ukraine,46.483333,30.733333,Large,Coastal (Breakwater),black_sea
+43655,Yuzhnyy,Ukraine,46.6,31.016667,Small,River (Basins),black_sea
+43670,Mykolayiv,Ukraine,46.95,31.983333,Small,River (Basins),black_sea
+43673,Port Oktyabrsk,Ukraine,46.833333,31.933333,Very Small,Coastal (Natural),black_sea
+43677,Dnipro-Buzkyy,Ukraine,46.733333,31.883333,Small,Coastal (Breakwater),black_sea
+43680,Kherson,Ukraine,46.616667,32.6,Small,Open Roadstead,black_sea
+43700,Belgorod-Dnestrovsky,Ukraine,46.181944,30.376389,Small,Coastal (Natural),black_sea
+43710,Skadovs'k,Ukraine,46.1,32.916667,Very Small,Coastal (Breakwater),black_sea
+43720,Khorly,Ukraine,46.083333,33.283333,Very Small,Coastal (Natural),black_sea
+43745,Chornomors Ke,Ukraine,45.516667,32.7,Very Small,Coastal (Natural),black_sea
+43747,Ust-Dunaisk,Ukraine,45.466667,29.7,Very Small,Coastal (Natural),black_sea
+43750,Yevpatoriya,Ukraine,45.2,33.383333,Very Small,Coastal (Natural),black_sea
+43760,Sevastopol,Ukraine,44.616667,33.533333,Large,Coastal (Natural),black_sea
+43780,Balaklava,Ukraine,44.5,33.6,Very Small,Coastal (Natural),black_sea
+43790,Yalta,Ukraine,44.483333,34.166667,Very Small,Coastal (Breakwater),black_sea
+43810,Alushta,Ukraine,44.683333,34.416667,Very Small,Open Roadstead,black_sea
+43835,Sudak,Ukraine,44.85,34.983333,Very Small,Coastal (Natural),black_sea
+43850,Feodosiya,Ukraine,45.016667,35.433333,Small,Coastal (Breakwater),black_sea
+43900,Kerch,Ukraine,45.35,36.483333,Small,Open Roadstead,black_sea
+43925,Reni,Ukraine,45.433333,28.3,Very Small,River (Natural),black_sea
+43940,Henichesk,Ukraine,46.166667,34.816667,Very Small,Coastal (Natural),black_sea
+43950,Kyrylivka,Ukraine,46.35,35.366667,Very Small,Open Roadstead,black_sea
+44000,Berdyansk,Ukraine,46.75,36.783333,Small,Coastal (Breakwater),black_sea
+44090,Yeysk,Russia,46.733333,38.266667,Very Small,Coastal (Breakwater),black_sea
+44140,Temryuk,Russia,45.35,37.35,Very Small,River (Natural),black_sea
+44162,Kavkaz Oil Terminal,Russia,45.333333,36.65,Very Small,Open Roadstead,black_sea
+44180,Anapa,Russia,44.883333,37.316667,Very Small,Open Roadstead,black_sea
+44200,Novorossiysk,Russia,44.716667,37.783333,Large,Coastal (Breakwater),black_sea
+44210,Gelendzhik,Russia,44.55,38.066667,Very Small,Coastal (Natural),black_sea
+44230,Tuapse,Russia,44.1,39.066667,Small,Coastal (Breakwater),black_sea
+44240,Sochi,Russia,43.583333,39.733333,Very Small,Coastal (Breakwater),black_sea
+44270,Adler,Russia,43.433333,39.933333,Very Small,Open Roadstead,black_sea
+44320,Sokhumi,Georgia,42.983333,40.983333,Very Small,Open Roadstead,black_sea
+44345,Supsa Marine Terminal,Georgia,42.1,41.716667,Very Small,Open Roadstead,black_sea
+44350,Batumi,Georgia,41.65,41.65,Small,Coastal (Breakwater),black_sea
+44370,Hopa,Turkey,41.416667,41.4,Very Small,Coastal (Breakwater),black_sea
+44380,Rize,Turkey,41.066667,40.516667,Very Small,Coastal (Breakwater),black_sea
+44390,Trabzon,Turkey,41.016667,39.766667,Very Small,Coastal (Breakwater),black_sea
+44410,Giresun,Turkey,40.933333,38.4,Very Small,Coastal (Breakwater),black_sea
+44420,Ordu,Turkey,41.0,37.883333,Very Small,Open Roadstead,black_sea
+44450,Samsun,Turkey,41.3,36.35,Large,Coastal (Breakwater),black_sea
+44460,Sinop,Turkey,42.05,35.166667,Very Small,Open Roadstead,black_sea
+44480,Inebolu,Turkey,41.983333,33.766667,Very Small,Coastal (Breakwater),black_sea
+44490,Zonguldak,Turkey,41.466667,31.816667,Very Small,Coastal (Breakwater),black_sea
+44500,Eregli,Turkey,41.3,31.45,Very Small,Coastal (Breakwater),black_sea
+44540,Haydarpasa,Turkey,41.0,29.016667,Medium,Coastal (Breakwater),black_sea
+44542,Botas Natural Gas Terminal,Turkey,41.0,27.983333,Very Small,Open Roadstead,black_sea
+44603,Yarimca,Turkey,40.8,29.7,Small,Open Roadstead,black_sea
+44605,Kaba Burnu,Turkey,40.766667,29.533333,Very Small,Coastal (Natural),black_sea
+44610,Derince Burnu,Turkey,40.75,29.816667,Small,Coastal (Breakwater),black_sea
+44620,Izmit,Turkey,40.766667,29.916667,Small,Coastal (Natural),black_sea
+44622,Gebze,Turkey,40.766667,29.55,Very Small,Open Roadstead,black_sea
+44625,Golcuk Burnu,Turkey,40.733333,29.816667,Very Small,Coastal (Breakwater),black_sea
+44801,Toros Gubre,Turkey,36.916667,35.966667,Very Small,Open Roadstead,east_med
+44802,Botas Dortyol Oil Terminal,Turkey,36.866667,36.133333,Very Small,Open Roadstead,east_med
+44803,Yakacik,Turkey,36.716667,36.183333,Very Small,Coastal (Breakwater),east_med
+44804,Delta Terminal,Turkey,36.85,36.166667,Very Small,Open Roadstead,east_med
+44805,Marmaris,Turkey,36.85,28.283333,Very Small,Coastal (Breakwater),east_med
+44807,Aksaz Limani,Turkey,36.833333,28.383333,Small,Coastal (Natural),east_med
+44808,Antalya Offshore Terminal,Turkey,36.816667,30.6,Very Small,Open Roadstead,east_med
+44810,Fethiye,Turkey,36.633333,29.1,Very Small,Coastal (Breakwater),east_med
+44820,Antalya,Turkey,36.833333,30.616667,Small,Coastal (Breakwater),east_med
+44825,Alanya,Turkey,36.533333,32.0,Very Small,Open Roadstead,east_med
+44850,Tasucu,Turkey,36.316667,33.883333,Very Small,Coastal (Breakwater),east_med
+44860,Mersin,Turkey,36.8,34.633333,Medium,Coastal (Breakwater),east_med
+44870,Botas,Turkey,36.883333,35.933333,Very Small,Open Roadstead,east_med
+44880,Iskenderun,Turkey,36.6,36.166667,Very Small,Coastal (Breakwater),east_med
+44900,Kyrenia,Cyprus,35.35,33.333333,Very Small,Coastal (Breakwater),east_med
+44910,Xeros,Cyprus,35.133333,32.833333,Very Small,Open Roadstead,east_med
+44950,Limassol,Cyprus,34.648889,33.019722,Medium,Coastal (Breakwater),east_med
+44960,Larnaca,Cyprus,34.916667,33.65,Small,Coastal (Breakwater),east_med
+44965,Dhekelia,Cyprus,34.966667,33.716667,Very Small,Open Roadstead,east_med
+44970,Famagusta,Cyprus,35.116667,33.933333,Small,Coastal (Breakwater),east_med
+45003,Tartus,Syria,34.9,35.866667,Small,Coastal (Breakwater),east_med
+45005,Baniyas,Syria,35.188333,35.943333,Large,Coastal (Breakwater),east_med
+45010,Al Ladhiqiyah,Syria,35.533333,35.766667,Medium,Coastal (Breakwater),east_med
+45025,Tarabulus,Lebanon,34.45,35.833333,Medium,Coastal (Breakwater),east_med
+45027,Selaata,Lebanon,34.283333,35.655,Very Small,Coastal (Breakwater),east_med
+45030,Bayrut,Lebanon,33.9,35.5,Large,Coastal (Breakwater),east_med
+45036,Sidon/zahrani Terminal,Lebanon,33.533333,35.316667,Very Small,Open Roadstead,east_med
+45040,Sayda,Lebanon,33.5,35.35,Very Small,Open Roadstead,east_med
+45080,Haifa,Israel,32.816667,35.0,Medium,Coastal (Breakwater),east_med
+45084,Hadera,Israel,32.466667,34.9,Very Small,Open Roadstead,east_med
+45100,Ashdod,Israel,31.816667,34.65,Small,Coastal (Breakwater),east_med
+45110,Ashqelon,Israel,31.666667,34.5,Very Small,Open Roadstead,east_med
+45120,Al Arish,Egypt,31.152045,33.831078,Medium,Coastal (Breakwater),east_med
+45140,Bur Sa'id,Egypt,31.266667,32.3,Large,Canal or Lake,east_med
+45151,Damietta,Egypt,31.483333,31.75,Large,Coastal (Breakwater),east_med
+45163,El Maadiya,Egypt,31.266667,30.15,Very Small,Coastal (Breakwater),east_med
+45164,Abu Qir,Egypt,31.323998,30.078534,,,east_med
+45165,Al Iskandariyh (Alexandria),Egypt,31.166667,29.833333,Large,Coastal (Breakwater),east_med
+45172,Sidi Kerir (Kurayr),Egypt,31.056714,29.670447,Small,Open Roadstead,east_med
+48257,Port Of Sohar,Oman,24.516667,56.633333,Small,Coastal (Breakwater),hormuz_gulf
+48259,Khawr Khasab,Oman,26.216667,56.233333,Small,Coastal (Natural),hormuz_gulf
+48262,Al Fujayrah,United Arab Emirates,25.173056,56.369167,Small,Coastal (Breakwater),hormuz_gulf
+48263,Khawr Fakkan,United Arab Emirates,25.362778,56.368889,Medium,Coastal (Natural),hormuz_gulf
+48264,Mina Saqr,United Arab Emirates,25.983333,56.05,Very Small,Coastal (Breakwater),hormuz_gulf
+48265,Fateh Oil Terminal,United Arab Emirates,25.583333,54.416667,Very Small,Open Roadstead,hormuz_gulf
+48266,Zirkuh,United Arab Emirates,25.016667,53.0,Medium,Open Roadstead,hormuz_gulf
+48267,Zirkuh Oil Field,United Arab Emirates,24.866667,53.05,Small,Open Roadstead,hormuz_gulf
+48268,Mubarraz Oil Terminal,United Arab Emirates,24.433333,53.516667,Small,Open Roadstead,hormuz_gulf
+48269,Al Jazeera Port,United Arab Emirates,25.716667,55.783333,Small,Coastal (Natural),hormuz_gulf
+48270,Ajman,United Arab Emirates,25.416667,55.433333,Very Small,Open Roadstead,hormuz_gulf
+48271,Ash Shariqah,United Arab Emirates,25.366667,55.383333,Small,Coastal (Breakwater),hormuz_gulf
+48272,Sharjah Offshore Terminal,United Arab Emirates,25.583333,55.4,Small,Open Roadstead,hormuz_gulf
+48273,Umm Al Qaywayn,United Arab Emirates,25.583333,55.583333,Small,Coastal (Natural),hormuz_gulf
+48274,Al Hamriyah Lpg Terminal,United Arab Emirates,25.466667,55.483333,Small,Coastal (Breakwater),hormuz_gulf
+48275,Dubayy,United Arab Emirates,25.266667,55.3,Small,Coastal (Breakwater),hormuz_gulf
+48276,Mina Jabal Ali,United Arab Emirates,25.016667,55.05,Large,Coastal (Breakwater),hormuz_gulf
+48277,Jazirat Das,United Arab Emirates,25.15,52.866667,Very Small,Open Roadstead,hormuz_gulf
+48278,Abu Zaby,United Arab Emirates,24.5,54.333333,Medium,Coastal (Breakwater),hormuz_gulf
+48279,Umm An Nar,United Arab Emirates,24.45,54.483333,Very Small,River (Natural),hormuz_gulf
+48280,Hulaylah Oil Terminal,United Arab Emirates,25.983333,55.933333,Very Small,Open Roadstead,hormuz_gulf
+48282,Jabal Az Zannah/ruways,United Arab Emirates,24.2,52.7,Medium,Coastal (Breakwater),hormuz_gulf
+48287,Umm Said,Qatar,24.916667,51.566667,Small,Open Roadstead,hormuz_gulf
+48288,Hamad,Qatar,25.016667,51.6,Small,Coastal (Breakwater),hormuz_gulf
+48290,Doha,Qatar,25.283333,51.533333,Small,Coastal (Natural),hormuz_gulf
+48295,Jazirat Halul,Qatar,25.683333,52.416667,Very Small,Open Roadstead,hormuz_gulf
+48297,Ras Laffan,Qatar,25.916667,51.583333,Medium,Coastal (Breakwater),hormuz_gulf
+48298,Al Shaheen Terminal,Qatar,26.583333,52.0,Very Small,Open Roadstead,hormuz_gulf
+48300,Al Rayyan Terminal,Qatar,26.65,51.55,Very Small,Open Roadstead,hormuz_gulf
+48310,Al Manamah,Bahrain,26.233333,50.583333,Small,Coastal (Natural),hormuz_gulf
+48320,Sitrah,Bahrain,26.166667,50.666667,Medium,Open Roadstead,hormuz_gulf
+48325,Mina Salman,Bahrain,26.2,50.633333,Medium,Coastal (Natural),hormuz_gulf
+48327,Khalifa Bin Salman,Bahrain,26.183333,50.7,Medium,Coastal (Breakwater),hormuz_gulf
+48335,Dammam,Saudi Arabia,26.5,50.2,Small,Coastal (Breakwater),hormuz_gulf
+48338,Al Jubayl,Saudi Arabia,27.083333,49.666667,Very Small,Coastal (Breakwater),hormuz_gulf
+48340,Ras  Tannurah,Saudi Arabia,26.633333,50.166667,Medium,Open Roadstead,hormuz_gulf
+48341,Ras Al Ghar,Saudi Arabia,26.9,49.866667,Very Small,Coastal (Breakwater),hormuz_gulf
+48342,Ju Aymah Lpg Terminal,Saudi Arabia,26.866667,50.05,Very Small,Open Roadstead,hormuz_gulf
+48343,Ju Aymah Oil Terminal,Saudi Arabia,26.933333,50.033333,Small,Open Roadstead,hormuz_gulf
+48348,Ras Al Mishab,Saudi Arabia,28.116667,48.633333,Small,Open Roadstead,hormuz_gulf
+48349,Ras Al Khafji,Saudi Arabia,28.433333,48.583333,Small,Open Roadstead,hormuz_gulf
+48356,Mina Az Zawr,Kuwait,28.733333,48.4,Very Small,Open Roadstead,hormuz_gulf
+48357,Mina Ash Shuaybah,Kuwait,29.033333,48.166667,Medium,Open Roadstead,hormuz_gulf
+48360,Mina Abd Allah,Kuwait,29.016667,48.166667,Small,Open Roadstead,hormuz_gulf
+48361,Mina Al Ahmadi,Kuwait,29.066667,48.166667,Medium,Open Roadstead,hormuz_gulf
+48370,Al Kuwayt,Kuwait,29.35,47.933333,Very Small,Coastal (Natural),hormuz_gulf
+48374,Doha Harbor,Kuwait,29.383333,47.8,Very Small,Coastal (Natural),hormuz_gulf
+48390,Khawr Al Amaya,Iraq,29.783333,48.8,Very Small,Open Roadstead,hormuz_gulf
+48392,Al-Basra Oil Terminal,Iraq,29.683333,48.816667,Very Small,Open Roadstead,hormuz_gulf
+48399,Umm Qasr,Iraq,30.016667,47.95,Small,River (Natural),hormuz_gulf
+48404,Khawr Al Zubair,Iraq,30.183333,47.9,Very Small,River (Natural),hormuz_gulf
+48406,Khawr Al Zubair Lng Terminal,Iraq,30.133333,47.916667,Very Small,River (Natural),hormuz_gulf
+48420,Khorramshahr,Iran,30.433333,48.183333,Medium,River (Natural),hormuz_gulf
+48430,Abadan,Iran,30.333333,48.283333,Medium,River (Natural),hormuz_gulf
+48440,Khosrowabad,Iran,30.166667,48.416667,Very Small,River (Natural),hormuz_gulf
+48450,Bandar-E Mahshahr,Iran,30.466667,49.183333,Small,River (Natural),hormuz_gulf
+48460,Bandar Khomeyni,Iran,30.433333,49.083333,Small,Open Roadstead,hormuz_gulf
+48464,Barkan Oil-loading Terminal,Iran,29.733333,50.166667,Very Small,Open Roadstead,hormuz_gulf
+48465,Kharg Island Oil Terminal,Iran,29.233333,50.333333,Small,Open Roadstead,hormuz_gulf
+48468,Sirus Oil Terminal,Iran,29.016667,49.483333,Small,Open Roadstead,hormuz_gulf
+48470,Bushehr,Iran,28.983333,50.833333,Medium,Coastal (Natural),hormuz_gulf
+48475,Bandar-E Pars Terminal,Iran,27.533333,52.533333,Very Small,Open Roadstead,hormuz_gulf
+48480,Jazireh-Ye Lavan Oil Terminal,Iran,26.783333,53.333333,Very Small,Open Roadstead,hormuz_gulf
+48495,Bandar-E Shahid Rejaie,Iran,27.1,56.066667,Small,Coastal (Breakwater),hormuz_gulf
+48520,Bandar Abbas,Iran,27.15,56.2,Medium,Coastal (Breakwater),hormuz_gulf
+48530,Jazireh-Ye Hormoz,Iran,27.1,56.45,Very Small,Open Roadstead,hormuz_gulf
+48533,Bandar Taheri Offshore Terminal,Iran,27.65,52.35,Very Small,Coastal (Natural),hormuz_gulf
+48535,Jazireh-Ye Sirri,Iran,25.9,54.55,Small,Open Roadstead,hormuz_gulf
+57775,Lon Shui Terminal,China,20.833333,115.683333,Large,Open Roadstead,taiwan_strait
+57860,Shan T Ou,China,23.366667,116.683333,Small,River (Natural),taiwan_strait
+57862,Chaozhou,China,23.616667,117.083333,Medium,Coastal (Natural),taiwan_strait
+57864,Dongshan,China,23.756667,117.505,Small,Coastal (Natural),taiwan_strait
+57870,Xiamen,China,24.45,118.066667,Medium,River (Natural),taiwan_strait
+57872,Zhangzhou,China,24.683333,118.15,Small,Coastal (Natural),taiwan_strait
+57874,Quanzhou,China,24.883333,118.6,Small,Coastal (Natural),taiwan_strait
+57876,Xiuyu,China,25.233333,118.983333,Very Small,Coastal (Breakwater),taiwan_strait
+57890,Chi-Lung,Taiwan,25.133333,121.766667,Large,Coastal (Natural),taiwan_strait
+57900,Su-Ao,Taiwan,24.6,121.866667,Medium,Coastal (Breakwater),taiwan_strait
+57910,Hua-Lien Kang,Taiwan,23.983333,121.6,Medium,Coastal (Breakwater),taiwan_strait
+57920,Kao-Hsiung,Taiwan,22.616667,120.25,Large,Coastal (Breakwater),taiwan_strait
+57935,Tan-Shui,Taiwan,25.183333,121.4,Large,River (Natural),taiwan_strait
+57950,Peng-Hu Kang,Taiwan,23.583333,119.533333,Small,Coastal (Natural),taiwan_strait
+57953,Mailiao,Taiwan,23.783333,120.166667,Very Small,Coastal (Breakwater),taiwan_strait
+57955,Tai-Chung Kang,Taiwan,24.3,120.5,Large,Coastal (Natural),taiwan_strait
+57970,Basco,Philippines,20.45,121.966667,Very Small,Coastal (Natural),taiwan_strait
+59860,Fuzhou,China,26.083333,119.3,Very Small,River (Natural),taiwan_strait
+62520,Ishigaki,Japan,24.333333,124.166667,Very Small,Open Roadstead,taiwan_strait

@@ -8,8 +8,12 @@ import yaml
 
 from tests.lake.test_stage import H, con, put, run  # noqa: F401  (con is a fixture)
 from vigie.lake.checks import no_duplicate_offsets, reconciles
+from vigie.lake.staging_sql import SIGNALS, TABLES
 from vigie.signals.darkgap import DarkGap
 from vigie.signals.jamming import Jamming
+from vigie.signals.loitering import Loitering
+from vigie.signals.military import Military
+from vigie.signals.rendezvous import Rendezvous
 
 JAM = {"hour": "2026-11-20T11:00:00Z", "cell": "841f1ddffffffff", "region": "baltic", "n_aircraft": 12, "n_bad": 3, "n_lost_gps": 1,
        "minutes_heard": 60, "rules_version": 1}
@@ -43,7 +47,35 @@ def test_gap_rows_staged_once(con, tmp_path):  # noqa: F811
     assert reconciles(con, "signal.ais_gap", H, "staged")
 
 
-@pytest.mark.parametrize("topic", ["signal.gps_jamming", "signal.ais_gap"])
+def p3b_payloads() -> dict[str, dict]:
+    """One event of each P3b signal, made by the engine itself: its fields must be the staged columns."""
+    from tests.signals import test_loitering as lo
+    from tests.signals import test_military as mi
+    from tests.signals import test_rendezvous as re
+
+    h = lo.HOUR
+    return {
+        "signal_loitering": lo.run([*lo.drift(0, 8 * h), lo.fix(lo.V, 8 * h + 600, lo.HERE, 6.0)])[-1],
+        "signal_rendezvous": re.run([*re.pair(4 * h), re.arrive(re.V, 4 * h + 300)], re.signal())[-1],
+        "signal_military_air": mi.run([mi.ac("a", 10), *mi.END])[0][1],
+    }
+
+
+@pytest.mark.parametrize("table", ["signal_loitering", "signal_rendezvous", "signal_military_air"])
+def test_p3b_rows_staged_once(con, tmp_path, table):  # noqa: F811
+    sent = p3b_payloads()[table]
+    assert list(sent) == list(SIGNALS[table])
+    topic = TABLES[table]
+    put(tmp_path, topic, [sent, {"no": "key"}])
+    assert run(con, tmp_path, topic) == {table: 1}
+    assert run(con, tmp_path, topic) == {table: 0}
+    cur = con.execute(f"SELECT * FROM staged.{table}")
+    row = dict(zip([d[0] for d in cur.description], cur.fetchone()))
+    assert {k: row[k].strftime("%Y-%m-%dT%H:%M:%SZ") if isinstance(row[k], datetime) else row[k] for k in sent} == sent
+    assert reconciles(con, topic, H, "staged")
+
+
+@pytest.mark.parametrize("topic", [TABLES[t] for t in SIGNALS])
 def test_hour_without_signal_passes_staging(con, tmp_path, topic):  # noqa: F811
     run(con, tmp_path, topic)
     table = topic.replace(".", "_")
@@ -71,3 +103,6 @@ def test_dbt_rules_version_matches_engine():
     got = yaml.safe_load((Path(__file__).parents[2] / "dbt/dbt_project.yml").read_text())["vars"]
     assert got["jamming_rules_version"] == Jamming.rules_version
     assert got["darkgap_rules_version"] == DarkGap.rules_version
+    assert got["loitering_rules_version"] == Loitering.rules_version
+    assert got["rendezvous_rules_version"] == Rendezvous.rules_version
+    assert got["military_rules_version"] == Military.rules_version
