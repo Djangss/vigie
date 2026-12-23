@@ -75,7 +75,8 @@ def build_server(db: Path, regions_path: Path = Path("config/regions.yaml"), tim
             "actor1_country, actor2_country, lat, lon, region, source_url FROM fct_gdelt_event "
             "WHERE event_time >= ?::TIMESTAMPTZ AND event_time < ?::TIMESTAMPTZ "
             "AND (?::VARCHAR IS NULL OR region = ?) AND (?::VARCHAR IS NULL OR event_root_code = ?) "
-            "ORDER BY num_mentions DESC NULLS LAST, global_event_id",
+            # one row more than the sandbox returns, so truncated stays right; the limit also keeps the sort small
+            f"ORDER BY num_mentions DESC NULLS LAST, global_event_id LIMIT {MAX_ROWS + 1}",
             [a.isoformat(), b.isoformat(), region, region, event_root_code, event_root_code])
 
     @read_only

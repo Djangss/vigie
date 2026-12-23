@@ -14,6 +14,9 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, Field
 
+NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:e[+-]?\d+)?")
+DATE_OR_TIME = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?")
+
 
 class Question(BaseModel):
     id: str
@@ -79,10 +82,16 @@ def _cited_row(answer: Answer, c: Citation) -> list[tuple[str, Any]] | None:
 
 
 def _numbers_supported(text: str, cited: list[Any]) -> bool:
-    """Every number in the text is a cited value, rounded to the decimals the text shows. Signs are ignored."""
-    known = [float(n) for v in cited for n in re.findall(r"\d+(?:\.\d+)?", f"{v:f}" if isinstance(v, float) else str(v))]
-    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
-    return all(any(round(k, len(n.partition(".")[2])) == float(n) for k in known)
+    """Every number in the text is a cited number, rounded to the decimals the text shows (signs are ignored), and every ISO date
+    or time in it is part of a cited value. The digits inside a cited time, URL or cell do not count as cited numbers."""
+    numbers = {str(v) for v in cited if NUMBER.fullmatch(str(v))}
+    others = [str(v) for v in cited if str(v) not in numbers]
+    for s in sorted(others, key=len, reverse=True):
+        text = text.replace(s, " ")
+    if not all(any(t in s for s in others) for t in DATE_OR_TIME.findall(text)):
+        return False
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", DATE_OR_TIME.sub(" ", text))
+    return all(any(round(abs(float(k)), len(n.partition(".")[2])) == float(n) for k in numbers)
                for n in re.findall(r"(?<![\w.])\d+(?:\.\d+)?", text))
 
 

@@ -48,6 +48,8 @@ def test_wrong_citations(bad):
 
 @pytest.mark.parametrize(("text", "invented"), [
     ("20 of 50 aircraft", 0), ("90 of 50 aircraft", 1), ("a high level on 2026-01-10", 0), ("20.0 aircraft", 0), ("20,000 aircraft", 1),
+    ("10 of 50 aircraft", 1), ("12 aircraft", 1),  # digits of the cited time are not cited numbers
+    ("20 aircraft on 2026-01-10 at 12:00", 0), ("20 aircraft on 2026-01-11", 1), ("20 aircraft at 13:00", 1),
 ])
 def test_numbers_in_the_text_must_be_cited(text, invented):
     s = scored(claim(text, {"n_bad": 20, "n_aircraft": 50, "hour": "2026-01-10 12:00:00+00:00"}))
