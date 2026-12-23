@@ -90,11 +90,21 @@ Every vessel event carries the whole observation, so the last one is enough.
 
 ## Part 3. Tasks
 
-- [ ] `ops/wpi_seed.py`: accept the republished header, fill `dim_port.csv`.
-- [ ] `ops/ais_stops.py` and `config/ais_stops.csv`: per H3 cell (res 6), distinct vessels that stopped and vessel-days heard.
-- [ ] `signals/ais.py`: AIS parsing taken out of `darkgap.py`. Its tests must pass unchanged.
-- [ ] `signals/places.py`: port distance, habitual stop, vessel-days heard.
-- [ ] `signals/slow.py` (tracks, jumps, late fixes), `loitering.py`, `rendezvous.py`, `military.py`, test first: thresholds, private vessels, jumps, outages (full, partial), event continuing after one, replay and restart identical.
-- [ ] Wiring: roles, topics, heartbeat keys, compose, Dockerfile, staging, Dagster, dbt models and tests.
-- [ ] Real data: the engine itself over the held-out days, twice, results compared byte for byte; counts before the filters, after ports, after the map; memory and snapshot size.
-- [ ] `docs/signals-2026-12.md`, `docs/sources.md`, `docs/lake-2026-11.md`.
+- [x] `ops/wpi_seed.py`: accept the republished header, fill `dim_port.csv`.
+- [x] `ops/ais_stops.py` and `config/ais_stops.csv`: per H3 cell (res 6), distinct vessels that stopped and vessel-days heard.
+- [x] `signals/ais.py`: AIS parsing taken out of `darkgap.py`. Its tests must pass unchanged.
+- [x] `signals/places.py`: port distance, habitual stop, vessel-days heard.
+- [x] `signals/slow.py` (tracks, jumps, late fixes), `loitering.py`, `rendezvous.py`, `military.py`, test first: thresholds, private vessels, jumps, outages (full, partial), event continuing after one, replay and restart identical.
+- [x] Wiring: roles, topics, heartbeat keys, compose, Dockerfile, staging, Dagster, dbt models and tests.
+- [x] Real data: the engine itself over the held-out days, twice, results compared byte for byte; counts before the filters, after ports, after the map; memory and snapshot size.
+- [x] `docs/signals-2026-12.md`, `docs/sources.md`, `docs/lake-2026-11.md`.
+
+## Part 4. What changed while building
+
+- The figures in Part 1 are SQL estimates used to choose thresholds. The engine's own figures are in `docs/signals-2026-12.md`. After all filters
+  they are close for loitering (50 rows against 52) and lower for rendezvous (18 against 31).
+- `POSITION_TYPES` moved to `signals/ais.py`, so one import in `tests/signals/test_darkgap.py` changed. Nothing else did there. On 18 hours of
+  real AIS data, the old and the new `darkgap.py` give the same events and the same state.
+- Loitering checks the centre of the box and also the last position against ports and habitual stops.
+- The shipped stop map hides a place in the Gulf of Bothnia where one vessel met two others in turn. A map that learns from stops alone cannot tell a
+  meeting place from an anchorage. This is documented as a limit, not solved.

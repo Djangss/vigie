@@ -1,10 +1,12 @@
-# Derived signals (P3a, December 2026)
+# Derived signals (P3a and P3b, December 2026)
 
-Two signals, computed live and stored in the lakehouse: hourly GPS-interference cells from aircraft, and gaps in the AIS
-transmissions of commercial vessels. Both are observations. Neither says who caused something, or why.
+Five signals, computed live and stored in the lakehouse: hourly GPS-interference cells from aircraft, gaps in the AIS
+transmissions of commercial vessels, loitering, rendezvous candidates, and military air activity. All are observations. None says
+who caused something, or why.
 
 Path of a result: `service -> signal.* topic -> archiver -> raw Parquet -> hourly staging -> lake.staged.signal_* -> dbt`.
-Design and measurements behind the thresholds: `docs/superpowers/plans/2026-12-22-vigie-p3a-derived-signals.md`.
+Design and measurements behind the thresholds: `docs/superpowers/plans/2026-12-22-vigie-p3a-derived-signals.md`
+and `docs/superpowers/plans/2026-12-24-vigie-p3b-loitering-rendezvous-military.md`.
 
 ## GPS jamming: `fct_gps_jamming`
 
@@ -129,6 +131,100 @@ The 32 closed `high` gaps cover a median of 57 nm, at an implied speed of 14 kn 
 - `confidence` for gaps between 2026-11-17 and 2026-12-16 uses a coverage file trained on the same days.
 - `fct_ais_gap_not_an_outage` warns when the first 2 h of a gap overlap an AIS row of `source_gap`. A loss in the archiver can also cause that.
 
+## Loitering: `fct_loitering`
+
+One row per period of 6 h or more in which a cargo ship or tanker drifted away from ports. It describes movement. Waiting for a
+berth, for orders or for weather, a repair and work at sea all look the same.
+
+| Rule | Value |
+|---|---|
+| Vessels | Ship types 70 to 89 (cargo, tanker) from their last static message. No other vessel is stored, not even in memory |
+| Slow | Reported speed under 2 kn. A position without a speed is ignored |
+| Opens | After 6 h of slow positions at most 60 min apart, when the box around them passes 2 km and the mean speed is 0.3 kn or more |
+| Rejected places | The centre of the box or the last position is within 10 km of a port in `dim_port`, or at a habitual stop |
+| Closes | At the first position that is faster, outside the region or at a rejected place. `end_time` is the last slow position |
+| Silence | Opens and closes nothing by itself. An open row waits 24 h; the same row continues if the vessel returns slow and could have drifted there. `end_uncertain` is true if any hole was longer than 60 min |
+| Jump | A move of more than 5 km at more than 60 kn: the vessel is ignored for 24 h, and an open row closes with `end_uncertain` |
+
+A **habitual stop** is an H3 resolution 6 cell (about 36 km²) where 3 or more cargo, tanker or passenger vessels stayed for an hour or more
+within 1 km. The six cells around it count too. The map is `config/ais_stops.csv`, made by `ops/ais_stops.py`.
+
+`confidence` is `low` with the reason `area_rarely_observed` when the place was heard for fewer than 20 vessel-days while the map was made.
+There, a missing habitual stop proves nothing. Otherwise it is `normal`, which only means that the map knows the area.
+
+## Rendezvous candidates: `fct_rendezvous`
+
+One row per pair of cargo ships or tankers that stayed close together for 2 h or more, away from ports. It is a candidate: the
+positions do not show whether anything was transferred. Vessels, slow speed, rejected places, silence, jumps and `confidence` are as for loitering.
+
+| Rule | Value |
+|---|---|
+| Together | Both slow, 500 m apart or less. The other vessel's position is at most 30 min old |
+| Arrival | One of the two made 3 kn or more in the 6 h before. `hours_since_moving` gives the time |
+| Drift | The point between them moved 100 m or more. Berthed pairs do not |
+| Closes | When one of them speeds up, leaves the region, enters a rejected place, or is more than 500 m away |
+
+## Military air activity: `fct_military_activity`
+
+One row per hour and region: how many different aircraft with the military flag were in the air. No aircraft identifier is
+stored in the signal.
+
+| Rule | Value |
+|---|---|
+| Aircraft that count | From the worldwide `/v2/mil` feed, airborne, position at most 120 s old, `dbFlags` military bit; PIA and LADD aircraft dropped |
+| `n_aircraft` = 0 | The feed was heard and showed no aircraft in the region |
+| No row | The feed was not heard in that hour: unknown, not zero |
+| `minutes_heard`, `partial` | 5-minute slots in which the worldwide feed was heard. Below 60, the count may be too low |
+
+There is no level such as "elevated". That needs a longer history than five weeks.
+
+## False positives of loitering and rendezvous
+
+Real data, 2026-12-10 to 23, with the signal code itself. The map of habitual stops used here was made only from the days before, so
+these figures show how the filters work on days they have not seen. Two runs gave identical bytes.
+
+| Rows | Black Sea | Baltic | East Med | All |
+|---|---|---|---|---|
+| Loitering, no place filter | 8 | 29 | 27 | 64 |
+| Loitering, ports rejected | 7 | 27 | 26 | 60 |
+| Loitering, habitual stops rejected too | 5 | 24 | 21 | **50** |
+| Rendezvous, no place filter | 333 | 1,132 | 225 | 1,690 |
+| Rendezvous, ports rejected | 286 | 148 | 2 | 436 |
+| Rendezvous, habitual stops rejected too | 2 | 16 | 0 | **18** |
+
+There is no ground truth, so nothing here is a proven false-positive rate. What the remaining rows look like:
+
+- **Loitering near ports.** 1 of the 50 is less than 15 km from a port, 4 less than 20 km, 12 less than 30 km. Many are probably ships waiting for a
+  berth outside the 10 km limit, for example 8 rows in the bay off Mersin. The port filter removes little here because the 2 km box already
+  rejects vessels at anchor: with a 10 km limit, 4 rows of 64.
+- **Loitering, confidence.** 9 of the 50 are `low`.
+- **Rendezvous, Black Sea.** Two consecutive rows off Bulgaria, 2.6 h and 12.3 h, both between tankers, with 3 km and 13 km of drift.
+  They look like real meetings of two ships. Both are `low`: the area had been heard for only 5 vessel-days.
+- **Rendezvous, Gulf of Bothnia.** 5 rows at one place, 30 km from the nearest listed port: 11 to 18 h side by side at 35 to 50 m on average.
+  One vessel is in all five, with two others in turn. These look like real meetings of ships too. All are `low`.
+- **Rendezvous, Norwegian coast.** 11 rows at five places, drift under 400 m, the same few vessels in several pairs. They look like coastal
+  traffic at small quays or anchorages that the port list does not have, so count them as false. 9 are `low`, 2 are `normal`.
+  Most of this coast was first heard around 19 December, when reception reached further north.
+- **So the filter on `confidence` is not a filter on quality.** `normal` alone leaves 2 rows in 14 days, both on that coast, and drops the 7
+  most plausible. Use `confidence` to know what the map can say about a place, and look at `box_km`, `port_km` and distance to judge a row.
+
+`config/ais_stops.csv` as shipped is made from all days, 2026-11-17 to 2026-12-23: 15,155 cells, 589 of them with 3 or more vessels at rest.
+With it, the same 14 days give 48 loitering rows and 2 rendezvous rows. **Do not use those as false-positive figures**: the map has seen these days.
+
+### Known limits
+
+- `dim_port` holds 489 ports in the five regions. Small quays, fish farms and offshore sites are missing.
+- The map ages. When reception reaches a new area, ordinary stops there show up as `low` rows until the map is made again, with a new `rules_version`.
+- A place where 3 vessels stopped within five weeks is never reported again. A regular transfer area outside a port is therefore
+  hidden: the shipped map already hides the place in the Gulf of Bothnia described above. Rejecting anchorages and seeing regular meeting places cannot both work with this rule.
+- Two vessels are compared only when both transmit. A vessel that switches off its AIS during a meeting gives a gap, not a candidate.
+- Ship types are what the crew typed in. A service vessel registered as cargo counts; a tanker without a type does not.
+- Only ships that receivers on shore can hear. In the open Black Sea and the East Med that is a small part of the traffic.
+- Taiwan Strait and Hormuz have no AIS feed, so these two signals never cover them.
+- **Outages.** The full outage of 2026-12-19 (08:15 to 12:01) starts or ends no row. With only the port filter, 28 pairs span it, and all have `end_uncertain`.
+- **Military activity** counts what volunteers receive and what the community database flags. Many military aircraft do not
+  transmit, and 0 does not mean an empty sky. A change in receivers looks like a change in activity.
+
 ## Running the services
 
 | | `jamming` | `darkgap` |
@@ -143,22 +239,36 @@ native processes. Not measured yet: the numbers on the node, and memory with the
 because a record is used only when all three partitions have a later one. A result arrives after its own rule time on top: the end
 of the hour plus 120 s for jamming, 120 min of silence for a gap.
 
+**P3b services**, measured the same way:
+
+| | `loitering` | `rendezvous` | `military` |
+|---|---|---|---|
+| Peak container memory, live service from an empty state (limit 256 MB) | 83 MB (2 days of AIS) | 81 MB (2 days) | 78 MB (2.5 days of ADS-B) |
+| Largest snapshot | 192 KB, 10 ms | 110 KB, 5 ms | under 1 KB |
+| Recompute of the whole archive, 46.3 million AIS records | 277 MB, 28 min | 277 MB, 28 min | not run |
+
+The recompute rows are native processes with the two allocator settings below, two at once on the same machine. The service limit for a recompute is 512 MB.
+Whole archive with the shipped map: 291 loitering events and 12 rendezvous events. The three services add 768 MB of memory limits.
+
 **Kill test.** On the `vigie` image with the 256 MB limit and no swap, each service was stopped with `docker kill` 6 times during a
 replay and restarted (snapshot every 3 s instead of 60, to fit several kills in a short replay). Its results and final state were
 identical to an uninterrupted run. A restart sends some results a second time, always with the same content, and dbt keeps one.
+The P3b services passed the same test, with 6 kills each (snapshot every 1 s for `military`, whose replay is short). For `rendezvous` the stop map was
+replaced by a nearly empty one, to have 74 results to compare instead of a handful.
 
-**Heartbeat.** Each service pushes to Uptime Kuma while it reads input (`KUMA_PUSH_JAMMING`, `KUMA_PUSH_DARKGAP`). An outage of
+**Heartbeat.** Each service pushes to Uptime Kuma while it reads input (`KUMA_PUSH_JAMMING`, `KUMA_PUSH_DARKGAP`,
+`KUMA_PUSH_LOITERING`, `KUMA_PUSH_RENDEZVOUS`, `KUMA_PUSH_MILITARY`). An outage of
 the feed therefore stops the heartbeat of its signal as well as that of its ingester.
 
 ## Recompute
 
 `vigie recompute <signal>` rebuilds a signal from the raw archive with the same code as the live service, and leaves a
 snapshot from which the live service resumes. Use it for the first start, after a change of `rules_version`, or when the
-service refuses to start.
+service refuses to start. A new `dim_port.csv` or `ais_stops.csv` changes results: raise the `rules_version` of loitering and rendezvous.
 
 1. Stop the live service of that signal. It would overwrite the snapshot.
 2. Run the recompute, from `deploy/`, once the signal topics exist: `docker compose run --rm --no-deps recompute recompute jamming`
-   (or `darkgap`). The service has a limit of 512 MB. It also sets `ARROW_DEFAULT_MEMORY_POOL=system` and `MALLOC_ARENA_MAX=2`:
+   (or `darkgap`, `loitering`, `rendezvous`, `military`). The service has a limit of 512 MB. It also sets `ARROW_DEFAULT_MEMORY_POOL=system` and `MALLOC_ARENA_MAX=2`:
    without them the allocator keeps freed memory, and the process grows from 216 MB to 540 MB.
 3. Start the live service. It continues at the next Kafka record, which must be at most 7 days old.
 
