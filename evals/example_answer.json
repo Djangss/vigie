@@ -1,0 +1,40 @@
+{
+  "question_id": "example-baltic-gps",
+  "model": "none (written by hand)",
+  "cost_usd": 0.0012,
+  "latency_s": 8.4,
+  "calls": [
+    {
+      "id": "c1",
+      "tool": "sql",
+      "args": {"statement": "SELECT hour, region, n_aircraft, n_bad, level FROM fct_gps_jamming WHERE region = 'baltic' ORDER BY hour"},
+      "columns": ["hour", "region", "n_aircraft", "n_bad", "level"],
+      "rows": [
+        ["2026-01-09 12:00:00+00:00", "baltic", 40, 1, "normal"],
+        ["2026-01-10 12:00:00+00:00", "baltic", 50, 20, "high"]
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "On 2026-01-10 at 12:00 UTC, 20 of 50 aircraft reported poor GPS accuracy.",
+      "kind": "observation",
+      "citations": [{"call": "c1", "row": 1, "values": {"hour": "2026-01-10 12:00:00+00:00", "n_aircraft": 50, "n_bad": 20}}]
+    },
+    {
+      "text": "The day before it was 1 of 40, so the change is sudden.",
+      "kind": "inference",
+      "citations": [{"call": "c1", "row": 0, "values": {"n_aircraft": 40, "n_bad": 1}}]
+    },
+    {
+      "text": "The level went up to 35 bad aircraft later that day.",
+      "kind": "observation",
+      "citations": [{"call": "c1", "row": 1, "values": {"n_bad": 35}}]
+    },
+    {
+      "text": "The jamming protects a military exercise.",
+      "kind": "motive",
+      "citations": []
+    }
+  ]
+}
