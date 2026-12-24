@@ -6,6 +6,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 COPY config ./config
+COPY dbt/seeds/dim_port.csv ./dbt/seeds/dim_port.csv
 RUN uv sync --frozen --no-dev
 ENTRYPOINT ["/app/.venv/bin/python", "-m", "vigie"]
 

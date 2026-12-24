@@ -11,6 +11,9 @@ TABLES = {
     "gdelt_event": "raw.gdelt",
     "signal_gps_jamming": "signal.gps_jamming",
     "signal_ais_gap": "signal.ais_gap",
+    "signal_loitering": "signal.loitering",
+    "signal_rendezvous": "signal.rendezvous",
+    "signal_military_air": "signal.military_air",
 }
 
 # results of vigie.signals: flat payloads that already carry their region; rows without the first column are not staged
@@ -22,6 +25,16 @@ SIGNALS = {
                        "habitual_rate": "DOUBLE", "n_neighbours": "INT", "n_co_silent": "INT", "gap_end": "TIMESTAMPTZ", "end_lat": "DOUBLE",
                        "end_lon": "DOUBLE", "end_region": "VARCHAR", "distance_nm": "DOUBLE", "implied_speed_kn": "DOUBLE",
                        "end_uncertain": "BOOLEAN", "rules_version": "INT"},
+    "signal_loitering": {"mmsi": "BIGINT", "event": "VARCHAR", "start_time": "TIMESTAMPTZ", "end_time": "TIMESTAMPTZ", "region": "VARCHAR",
+                         "ship_type": "INT", "lat": "DOUBLE", "lon": "DOUBLE", "box_km": "DOUBLE", "wpi_number": "INT", "port_km": "DOUBLE",
+                         "mean_sog": "DOUBLE", "n_fixes": "INT", "confidence": "VARCHAR", "reason": "VARCHAR", "vessel_days_heard": "INT",
+                         "end_uncertain": "BOOLEAN", "rules_version": "INT"},
+    "signal_rendezvous": {"mmsi_1": "BIGINT", "mmsi_2": "BIGINT", "event": "VARCHAR", "start_time": "TIMESTAMPTZ", "end_time": "TIMESTAMPTZ",
+                          "region": "VARCHAR", "ship_type_1": "INT", "ship_type_2": "INT", "lat": "DOUBLE", "lon": "DOUBLE", "box_km": "DOUBLE",
+                          "wpi_number": "INT", "port_km": "DOUBLE", "min_distance_m": "INT", "mean_distance_m": "INT",
+                          "hours_since_moving": "DOUBLE", "n_fixes": "INT", "confidence": "VARCHAR", "reason": "VARCHAR",
+                          "vessel_days_heard": "INT", "end_uncertain": "BOOLEAN", "rules_version": "INT"},
+    "signal_military_air": {"hour": "TIMESTAMPTZ", "region": "VARCHAR", "n_aircraft": "INT", "minutes_heard": "INT", "rules_version": "INT"},
 }
 
 ADSB = ("adsb_state", "adsb_history")

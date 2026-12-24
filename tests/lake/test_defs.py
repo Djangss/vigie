@@ -12,9 +12,11 @@ from dagster import AssetMaterialization, DagsterInstance, Definitions, build_sc
 
 from vigie.lake.defs import (
     defs, lake_failure_alert, lake_heartbeat, stage_schedule, staged_adsb, staged_ais, staged_ais_gap, staged_gdelt, staged_gps_jamming,
+    staged_loitering, staged_military_air, staged_rendezvous,
 )
 
-STAGED = (staged_ais, staged_adsb, staged_gdelt, staged_gps_jamming, staged_ais_gap)
+SIGNALS = (staged_gps_jamming, staged_ais_gap, staged_loitering, staged_rendezvous, staged_military_air)
+STAGED = (staged_ais, staged_adsb, staged_gdelt, *SIGNALS)
 URL = "https://kuma.example/api/push/x"
 
 
@@ -237,7 +239,7 @@ def test_signals_staged_hourly_without_feed_checks():
     """In the hourly job, with balance checks only: minute gaps of a sparse topic would be false outages in source_gap."""
     repo = defs.get_repository_def()
     keys = {k.to_user_string() for k in repo.get_job("stage_job").asset_layer.executable_asset_keys}
-    assert {"staged_signal_gps_jamming", "staged_signal_ais_gap"} <= keys
-    for asset in (staged_gps_jamming, staged_ais_gap):
+    assert {a.key.to_user_string() for a in SIGNALS} <= keys
+    for asset in SIGNALS:
         names = {k.name for k in repo.asset_graph.asset_check_keys if k.asset_key == asset.key}
         assert names == {"reconciles", "no_duplicate_offsets"}

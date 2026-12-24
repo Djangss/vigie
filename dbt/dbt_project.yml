@@ -8,6 +8,9 @@ flags:
 vars:
   jamming_rules_version: 1
   darkgap_rules_version: 1
+  loitering_rules_version: 1
+  rendezvous_rules_version: 1
+  military_rules_version: 1
 # tables only: a view would bake in the build file's catalog and break after the rename into place
 models:
   vigie:

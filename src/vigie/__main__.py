@@ -16,11 +16,14 @@ from vigie.ingest.gdelt import run_gdelt
 from vigie.signals.darkgap import DarkGap
 from vigie.signals.engine import run_signal
 from vigie.signals.jamming import Jamming
+from vigie.signals.loitering import Loitering
+from vigie.signals.military import Military
 from vigie.signals.recompute import recompute
+from vigie.signals.rendezvous import Rendezvous
 
 ROLES = {"ingest-ais": "ais", "ingest-adsb": "adsb", "ingest-gdelt": "gdelt", "archive": "archive",
-         "jamming": "jamming", "darkgap": "darkgap"}
-SIGNALS = {"jamming": Jamming, "darkgap": DarkGap}
+         "jamming": "jamming", "darkgap": "darkgap", "loitering": "loitering", "rendezvous": "rendezvous", "military": "military"}
+SIGNALS = {"jamming": Jamming, "darkgap": DarkGap, "loitering": Loitering, "rendezvous": Rendezvous, "military": Military}
 
 
 def s3_filesystem(s: Settings) -> S3FileSystem:
