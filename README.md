@@ -63,6 +63,7 @@ Input rate, over the 48 hours to 2026-11-20 18:00 UTC ([volume report](docs/volu
 | Backfill of 105 hourly partitions, 2026-11-21 | 77.4 min, median 37 s each | [lake](docs/lake-2026-11.md) |
 | Node RAM in use during that backfill, 2026-11-21 (before the signals) | 3.9 GiB of 11.6 GiB | [lake](docs/lake-2026-11.md) |
 | Signal replay, x86 development machine | about 3.5 million AIS records in 65 s | [signals](docs/signals-2026-12.md) |
+| Load test on a local x86 stack, synthetic messages | 100 times the input rate, no loss. A killed broker loses acknowledged messages | [load tests](docs/load-tests-2026-12.md) |
 | Monthly cost, excl. VAT | €6.49 (object storage; the node is free tier; the existing server used for alerts is not counted) | [volume](docs/volume-2026-11.md) |
 
 **GPS jamming against [gpsjam.org](https://gpsjam.org)**, 2026-12-19 to 21. A cell is one hexagon of about 1,770 km²; "red" means more than 10 % of aircraft have bad positions.

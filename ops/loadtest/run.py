@@ -1,6 +1,6 @@
 """Load tests and failure injection on an isolated local stack (docs/load-tests-2026-12.md).
 
-  uv run --group lake python -m ops.loadtest.run                    # every scenario, 3 times: about 2 h 30
+  uv run --group lake python -m ops.loadtest.run                    # every scenario, 3 times: about 3 h
   uv run --group lake python -m ops.loadtest.run 10x broker-15s -n 1
   uv run --group lake python -m ops.loadtest.run --report           # tables from the saved results
 
@@ -178,6 +178,8 @@ def run(sc: Scenario, out: Path) -> dict:
     if sc.fault != "none":
         result["recovery"] = recovery(broker, start * 1000, end_fault * 1000)
         result["archive_resumed_s"] = min((r[6] for r in archived if r[6] >= end_fault * 1000), default=0) / 1000 - end_fault
+    if sc.fault == "broker":  # the real staging, to check lost_in_staging
+        result["staged"] = check_schema(out / "raw", {}, archived)["valid_staged"]
     if sc.fault == "corrupt":
         result["schema"] = check_schema(out / "raw", ledger["corrupt"], archived)
     return result
@@ -242,6 +244,9 @@ def report(out: Path) -> str:
     cols = ["generated", "lost_at_source", "lost_before_read", "lost_in_archive", "lost_in_staging", "dup_message", "dup_offset"]
     text += ["### Lost and duplicate messages\n", table(["Scenario", "Source", *cols], [
         [n, s, *(spread([x["messages"][s][c] for x in r], 0) for c in cols)] for n, r in runs.items() for s in SOURCES])]
+    text += ["### Real staging against the count\n", table(["Scenario", "Source", "archived - lost_in_staging", "Rows staged"], [
+        [n, s, spread([x["messages"][s]["archived"] - x["messages"][s]["lost_in_staging"] for x in r], 0), spread([x["staged"][f"valid {s}"] for x in r], 0)]
+        for n, r in fault.items() if "staged" in r[0] for s in SOURCES])]
     text += ["### Recovery, seconds after the end of the fault\n", table(
         ["Scenario", "Source", "First new message in broker", "Backlog cleared", "Next Parquet object"], [
             [n, s, spread([x["recovery"].get(s, {}).get("first") for x in r], 1), spread([x["recovery"].get(s, {}).get("caught_up") for x in r], 1),
