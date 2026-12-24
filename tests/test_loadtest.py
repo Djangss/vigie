@@ -53,9 +53,14 @@ def test_account_all_lost_and_empty():
 
 def test_account_offset_given_to_two_messages():
     """The broker lost its tail and gave offsets 1 and 2 again. Message 1 has a second copy; message 2 has none left after staging."""
-    rows = [row("ais", 0), row("ais", 5, 1, due=1), row("ais", 6, 2, due=2), row("ais", 1, 1, due=9), row("ais", 1, 3, due=9), row("ais", 2, 2, due=9)]
+    rows = [row("ais", 0), row("ais", 5, 1, seen=1), row("ais", 6, 2, seen=2), row("ais", 1, 1, seen=9), row("ais", 1, 3, seen=9), row("ais", 2, 2, seen=9)]
     a = account({"ais": 7}, {}, rows, rows)["ais"]
     assert (a["lost_in_staging"], a["archived"], a["dup_message"], a["dup_offset"]) == (1, 5, 1, 0)
+
+
+def test_account_one_record_with_several_messages():
+    rows = [row("adsb", s, 0, seen=5) for s in range(3)]
+    assert account({"adsb": 3}, {}, rows, rows)["adsb"]["lost_in_staging"] == 0
 
 
 def test_account_adds_up():

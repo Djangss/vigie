@@ -41,13 +41,16 @@ def account(generated: dict[str, int], missed: dict[str, list[list[int]]], broke
     `lost_in_staging`: archived, but a broker that lost its tail gave the same offset to two messages, and staging keeps the
     older one per (partition, offset)."""
     in_broker, in_archive = defaultdict(set), defaultdict(list)
-    for t, p, o, source, seq, *_ in broker:
+    seen: dict[tuple, int] = {}  # one record can hold several messages: those share one time, messages at a reused offset do not
+    oldest: dict[tuple, int] = {}
+    for t, p, o, source, seq, _, at in broker:
         in_broker[source].add(seq)
-    kept: dict[tuple[str, int, int], tuple[int, str, int]] = {}
-    for t, p, o, source, seq, due, _ in archived:
+        seen[t, p, o, source, seq] = min(at, seen.get((t, p, o, source, seq), at))
+        oldest[t, p, o] = min(at, oldest.get((t, p, o), at))
+    for t, p, o, source, seq, *_ in archived:
         in_archive[source].append((seq, t, p, o))
-        kept[t, p, o] = min(kept.get((t, p, o), (due, source, seq)), (due, source, seq))
-    staged = {(source, seq) for _, source, seq in kept.values()}
+    staged = {(source, seq) for t, p, o, source, seq, *_ in archived
+              if seen.get((t, p, o, source, seq)) == oldest.get((t, p, o))}
     out = {}
     for source, n in generated.items():
         never_offered = {s for a, b in missed.get(source, []) for s in range(a, b)}
