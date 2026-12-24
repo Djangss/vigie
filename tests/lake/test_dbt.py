@@ -136,7 +136,7 @@ def make_source(path: Path) -> None:
     seen = {"lat": 55.0, "lon": 15.0, "box_km": 3.0, "n_fixes": 90, "wpi_number": 1, "port_km": 40.0, "confidence": "normal",
             "vessel_days_heard": 50, "end_uncertain": False, "rules_version": 1, "start_time": t(0)}
     _rows(con, "signal_loitering", [
-        {"mmsi": 1, "event": "closed", **seen, "end_time": t(480), "ingested_at": t(481)},
+        {"mmsi": 1, "event": "closed", **seen, "end_time": t(480), "port_km": 9.0, "ingested_at": t(481)},
         {"mmsi": 1, "event": "opened", **seen, "ingested_at": t(900)},  # sent again later by a recompute
         {"mmsi": 2, "event": "opened", **seen, "ingested_at": t(360)},
         {"mmsi": 3, "event": "opened", **seen, "rules_version": 0, "ingested_at": t(360)},  # older rules: not shown

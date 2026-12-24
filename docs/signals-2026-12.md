@@ -141,7 +141,7 @@ berth, for orders or for weather, a repair and work at sea all look the same.
 | Vessels | Ship types 70 to 89 (cargo, tanker) from their last static message. No other vessel is stored, not even in memory |
 | Slow | Reported speed under 2 kn. A position without a speed is ignored |
 | Opens | After 6 h of slow positions at most 60 min apart, when the box around them passes 2 km and the mean speed is 0.3 kn or more |
-| Rejected places | The centre of the box or the last position is within 10 km of a port in `dim_port`, or at a habitual stop |
+| Rejected places | The centre of the box or the last position is within 10 km of a port in `dim_port`, or at a habitual stop. After the opening only the position is checked, so the final centre (`port_km`) can be closer to a port |
 | Closes | At the first position that is faster, outside the region or at a rejected place. `end_time` is the last slow position |
 | Silence | Opens and closes nothing by itself. An open row waits 24 h; the same row continues if the vessel returns slow and could have drifted there. `end_uncertain` is true if any hole was longer than 60 min |
 | Jump | A move of more than 5 km at more than 60 kn: the vessel is ignored for 24 h, and an open row closes with `end_uncertain` |

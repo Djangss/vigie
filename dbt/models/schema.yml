@@ -54,8 +54,8 @@ models:
       - {name: n_co_silent, description: "Commercial vessels nearby that went silent at about the same time"}
   - name: fct_loitering
     description: >
-      Cargo ships and tankers (ship types 70 to 89) that drifted for 6 h or more, more than 10 km from a port and away from habitual
-      stops. An observation of movement: it says nothing about why. Read confidence first. Rules: docs/signals-2026-12.md.
+      Cargo ships and tankers (ship types 70 to 89) that drifted for 6 h or more. At the opening, more than 10 km from a port and away
+      from habitual stops; the centre can move closer later. An observation of movement: it says nothing about why. Read confidence first. Rules: docs/signals-2026-12.md.
     columns:
       - {name: mmsi, data_tests: [not_null]}
       - {name: start_time, data_tests: [not_null]}
