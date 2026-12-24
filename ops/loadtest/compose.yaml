@@ -1,0 +1,100 @@
+# Isolated stack for ops/loadtest/run.py: own project name, no published port, no route to the internet, dummy
+# credentials. Broker settings, memory limits and the archive command are those of deploy/compose.yaml
+# (tests/test_loadtest.py compares them). CPU limits add up to 8 and memory limits to 7.25 GB.
+name: vigie-loadtest
+
+x-vigie: &vigie
+  image: vigie-loadtest:latest
+  environment: &env
+    KAFKA_BOOTSTRAP: redpanda:9092
+    STATE_DIR: /state
+    REGIONS_PATH: /app/config/regions.yaml
+    AISSTREAM_API_KEY: dummy
+    S3_ENDPOINT: http://s3:8333
+    S3_ACCESS_KEY: loadtest
+    S3_SECRET_KEY: loadtest-dummy
+    S3_BUCKET: loadtest
+    # the points loop never rests, so each poll covers about 3 s instead of arriving in bursts every 3 min
+    ADSB_POLL_S: "0"
+  networks: [internal]
+  restart: unless-stopped
+  mem_limit: 256m
+  memswap_limit: 256m
+  cpus: 0.5
+
+x-tool: &tool
+  <<: *vigie
+  user: "${LT_USER:-1000:1000}"
+  restart: "no"
+  volumes: ["./:/lt:ro", "${LT_OUT:-./out}:/out"]
+  mem_limit: 1g
+  memswap_limit: 1g
+  cpus: 1
+
+services:
+  redpanda:
+    image: redpandadata/redpanda:v26.1.20
+    command:
+      - redpanda start
+      - --smp 1
+      - --memory 2G
+      - --reserve-memory 0M
+      - --overprovisioned
+      - --check=false
+      - --kafka-addr internal://0.0.0.0:9092
+      - --advertise-kafka-addr internal://redpanda:9092
+    networks: [internal]
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    cpus: 1
+    volumes: [redpanda-data:/var/lib/redpanda/data]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 2s
+      retries: 60
+
+  topics:
+    image: redpandadata/redpanda:v26.1.20
+    networks: [internal]
+    mem_limit: 256m
+    depends_on: {redpanda: {condition: service_healthy}}
+    entrypoint: ["/bin/bash", "-c"]
+    command: ["rpk topic create raw.ais raw.adsb raw.gdelt signal.gps_jamming signal.ais_gap -p 3 -X brokers=redpanda:9092"]
+
+  s3:
+    image: chrislusf/seaweedfs:4.03
+    command: ["server", "-dir=/data", "-ip.bind=0.0.0.0", "-s3", "-s3.config=/s3.json", "-master.volumeSizeLimitMB=256"]
+    configs: [{source: s3, target: /s3.json}]
+    networks: [internal]
+    volumes: [s3-data:/data]
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1
+
+  source: {<<: *tool, environment: {<<: *env, SCALE: "${LT_SCALE:-1}", FAULT: "${LT_FAULT:-none}", FAULT_S: "${LT_FAULT_S:-0}"},
+           entrypoint: ["/app/.venv/bin/python", "/lt/source.py"], mem_limit: 512m, memswap_limit: 512m}
+  probe-broker: {<<: *tool, entrypoint: ["/app/.venv/bin/python", "/lt/probe.py", "broker"]}
+  probe-archive: {<<: *tool, cpus: 0.5, entrypoint: ["/app/.venv/bin/python", "/lt/probe.py", "archive"]}
+
+  ingest-ais: {<<: *vigie, entrypoint: &role ["/app/.venv/bin/python", "/lt/role.py"], volumes: ["./:/lt:ro"], command: ["ingest-ais"]}
+  ingest-adsb: {<<: *vigie, entrypoint: *role, volumes: ["./:/lt:ro"], command: ["ingest-adsb"]}
+  ingest-gdelt: {<<: *vigie, entrypoint: *role, volumes: ["./:/lt:ro", "state:/state"], command: ["ingest-gdelt"]}
+  archive: {<<: *vigie, command: ["archive"], cpus: 1}
+  # --fresh: a new stack has no snapshot to resume from
+  jamming: {<<: *vigie, command: ["jamming", "--fresh"], volumes: ["state:/state"]}
+  darkgap: {<<: *vigie, command: ["darkgap", "--fresh"], volumes: ["state:/state"]}
+
+configs:
+  s3:
+    content: |
+      {"identities": [{"name": "loadtest", "credentials": [{"accessKey": "loadtest", "secretKey": "loadtest-dummy"}],
+                       "actions": ["Admin", "Read", "Write", "List"]}]}
+
+networks:
+  internal: {internal: true}
+
+volumes:
+  redpanda-data:
+  s3-data:
+  state:
