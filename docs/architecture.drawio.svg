@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 950" width="1140" height="950" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Vigie architecture">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#333"/></marker></defs>
+<rect width="1140" height="950" fill="#ffffff"/>
+<path d="M190 134 L190 180" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M190 244 L190 290" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M190 354 L190 400" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M190 464 L190 520" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M190 640 L190 584" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M340 322 L420 322" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M570 354 L570 400" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M420 432 L340 432" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M340 306 L380 306 L380 212 L420 212" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)" stroke-dasharray="6 4"/>
+<path d="M340 552 L420 552" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M950 354 L950 400" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M950 464 L950 492 L280 492 L280 520" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M980 464 L980 610 L670 610 L670 640" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M570 584 L570 640" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M800 672 L720 672" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M570 704 L570 750" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M570 814 L570 860" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M720 892 L800 892" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)" stroke-dasharray="6 4"/>
+<rect x="40" y="70" width="300" height="64" rx="6" fill="#eeeeee" stroke="#666666" stroke-width="1.5"/>
+<text x="190.0" y="96" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Live sources</text>
+<text x="190.0" y="118" text-anchor="middle" font-size="14" fill="#111">adsb.fi, aisstream.io, GDELT 2.0</text>
+<rect x="40" y="180" width="300" height="64" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="190.0" y="206" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Ingestors</text>
+<text x="190.0" y="228" text-anchor="middle" font-size="14" fill="#111">ingest-adsb, ingest-ais, ingest-gdelt</text>
+<rect x="40" y="290" width="300" height="64" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="190.0" y="316" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Redpanda raw topics</text>
+<text x="190.0" y="338" text-anchor="middle" font-size="14" fill="#111">raw.adsb, raw.ais, raw.gdelt</text>
+<rect x="40" y="400" width="300" height="64" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="190.0" y="426" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">archive</text>
+<text x="190.0" y="448" text-anchor="middle" font-size="14" fill="#111">writes Parquet</text>
+<rect x="40" y="520" width="300" height="64" rx="6" fill="#ffe6cc" stroke="#b46504" stroke-width="1.5"/>
+<text x="190.0" y="546" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">vigie--raw bucket</text>
+<text x="190.0" y="568" text-anchor="middle" font-size="14" fill="#111">immutable raw files</text>
+<rect x="40" y="640" width="300" height="64" rx="6" fill="#eeeeee" stroke="#666666" stroke-width="1.5"/>
+<text x="190.0" y="666" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">adsb.lol history</text>
+<text x="190.0" y="688" text-anchor="middle" font-size="14" fill="#111">one-off gap backfill</text>
+<rect x="420" y="180" width="300" height="64" rx="6" fill="#ffffff" stroke="#888888" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="570.0" y="206" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">In progress: P3b signals</text>
+<text x="570.0" y="228" text-anchor="middle" font-size="14" fill="#111">loitering, rendezvous, military</text>
+<rect x="420" y="290" width="300" height="64" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="570.0" y="316" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Signal services</text>
+<text x="570.0" y="338" text-anchor="middle" font-size="14" fill="#111">jamming, darkgap</text>
+<rect x="420" y="400" width="300" height="64" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="570.0" y="426" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Redpanda signal topics</text>
+<text x="570.0" y="448" text-anchor="middle" font-size="14" fill="#111">signal.gps_jamming, signal.ais_gap</text>
+<rect x="420" y="520" width="300" height="64" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="570.0" y="546" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Dagster staging</text>
+<text x="570.0" y="568" text-anchor="middle" font-size="14" fill="#111">hourly, with data checks</text>
+<rect x="420" y="640" width="300" height="64" rx="6" fill="#ffe6cc" stroke="#b46504" stroke-width="1.5"/>
+<text x="570.0" y="666" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">vigie--lake bucket</text>
+<text x="570.0" y="688" text-anchor="middle" font-size="14" fill="#111">Iceberg: staged and reference tables</text>
+<rect x="420" y="750" width="300" height="64" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="570.0" y="776" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">dbt build</text>
+<text x="570.0" y="798" text-anchor="middle" font-size="14" fill="#111">daily, dimensional model</text>
+<rect x="420" y="860" width="300" height="64" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="570.0" y="886" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">modeled.duckdb</text>
+<text x="570.0" y="908" text-anchor="middle" font-size="14" fill="#111">facts and SCD2 dimensions</text>
+<rect x="800" y="290" width="300" height="64" rx="6" fill="#eeeeee" stroke="#666666" stroke-width="1.5"/>
+<text x="950.0" y="316" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Reference sources</text>
+<text x="950.0" y="338" text-anchor="middle" font-size="14" fill="#111">OpenSanctions, FRED</text>
+<rect x="800" y="400" width="300" height="64" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="950.0" y="426" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Dagster reference_job</text>
+<text x="950.0" y="448" text-anchor="middle" font-size="14" fill="#111">daily snapshot</text>
+<rect x="800" y="640" width="300" height="64" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="950.0" y="666" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Lakekeeper</text>
+<text x="950.0" y="688" text-anchor="middle" font-size="14" fill="#111">Iceberg REST catalog</text>
+<rect x="800" y="860" width="300" height="64" rx="6" fill="#ffffff" stroke="#888888" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="950.0" y="886" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">In progress: P4 groundwork</text>
+<text x="950.0" y="908" text-anchor="middle" font-size="14" fill="#111">read-only MCP tools, evals</text>
+<rect x="40" y="10" width="250" height="34" rx="6" fill="#eeeeee" stroke="#666666" stroke-width="1.5"/>
+<text x="165.0" y="32" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">External source</text>
+<rect x="310" y="10" width="250" height="34" rx="6" fill="#dae8fc" stroke="#4a6fa5" stroke-width="1.5"/>
+<text x="435.0" y="32" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Data node (Oracle A1)</text>
+<rect x="580" y="10" width="250" height="34" rx="6" fill="#ffe6cc" stroke="#b46504" stroke-width="1.5"/>
+<text x="705.0" y="32" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Object storage (Hetzner)</text>
+<rect x="850" y="10" width="250" height="34" rx="6" fill="#ffffff" stroke="#888888" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="975.0" y="32" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Not merged yet</text>
+</svg>
