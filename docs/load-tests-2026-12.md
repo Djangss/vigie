@@ -11,9 +11,10 @@ Run on 2026-12-24 with `ops/loadtest/`, on a local copy of the stack. Nothing he
 - **Bad: a killed broker loses messages it had acknowledged.** It then gives their offsets to new messages. The archiver
   starts the partition again from offset 0 and archives thousands of records twice. Staging then drops 12 to 30 archived
   messages, because two messages have the same offset. This happened in all 6 broker runs.
-- **Bad: a 15 s broker outage costs about 25 s of AIS.** The AIS ingester crashes about 10 s after the broker is back.
+- **Bad: a 15 s broker outage costs about 26 s of AIS.** The AIS ingester crashes about 10 s after the broker is back.
 - **Bad: a silent AIS socket costs about 2 minutes of AIS**, for a fault of 30 s.
-- **Bad: the drift check misses four of the six corrupt AIS message kinds**, and does not cover ADS-B or GDELT.
+- **Bad: most corrupt data goes unnoticed.** All of it is archived, but the drift check misses four of the six corrupt AIS
+  kinds and does not cover ADS-B or GDELT. With a renamed ADS-B list, no aircraft is staged, and reconciliation still passes.
 
 ## Hardware and conditions
 
@@ -26,6 +27,8 @@ and 11.5 at the start of a run, for 16 threads. Container limits kept the test s
 **Input: synthetic messages.** The repository has no recorded stream. The harness generates messages with the shape, the mix
 and the rates of `docs/volume-2026-11.md`: at 1x, AIS 14.05, ADS-B 9.97 and GDELT 1.47 messages/s. 10x and 100x multiply the
 rates, not the 3,065 vessels and 1,514 aircraft. Each message carries a source, a sequence number and its due time.
+
+**Code measured:** the services at commit `8ef8e8b`. The branch was then rebased on commits that change no service code.
 
 **Stack.** `ops/loadtest/compose.yaml` runs the production image and code, with the Redpanda version, options and memory
 limits of `deploy/compose.yaml`. It has its own project name, volumes and internal network, no published port, SeaweedFS as
@@ -140,9 +143,12 @@ The limits are 2,560 MiB for Redpanda and 256 MiB for each service. No container
 | corrupt | adsb | 21,818 (21,813 to 21,825) | 0 | 0 | 0 | 0 | 0 | 0 |
 | corrupt | gdelt | 3,528 | 0 | 0 | 0 | 0 | 0 | 0 |
 
+`lost_in_staging` counts only reused offsets. In `corrupt`, staging also leaves out messages that it cannot read: see "Corrupt schema".
+
 ## Results: recovery
 
 Seconds after the end of the fault. "Backlog cleared" is when the last message more than 2 s late arrived.
+It covers only delivered messages. Lost messages never arrive, so it can be shorter than the wait for the first new message.
 
 | Scenario | Source | First new message in broker | Backlog cleared | Next Parquet object |
 | --- | ---: | ---: | ---: | ---: |
@@ -162,7 +168,9 @@ Seconds after the end of the fault. "Backlog cleared" is when the last message m
 | corrupt | adsb | 2.6 (2.6 to 2.7) | 0.0 | 24.0 (24.0 to 24.0) |
 | corrupt | gdelt | 10.4 (10.4 to 10.4) | 0.0 | 24.0 (24.0 to 24.0) |
 
-"Next Parquet object" is mostly the point the archiver had reached in its batch, not a recovery time.
+"Next Parquet object" is not a clean recovery time. After a source fault it depends on how full the batch was. After a broker
+kill it is short because the archiver reads old records again and fills its batch at once: in all 6 runs, the first full
+object after the restart holds thousands of repeated records.
 For `corrupt`, nothing stopped: the times are only the wait for the next poll, file or batch.
 
 ### Container restarts
@@ -182,8 +190,9 @@ For `corrupt`, nothing stopped: the times are only the wait for the next poll, f
 
 ## Broker killed
 
-**Acknowledged messages are lost.** In each of the 6 runs, 12 to 30 messages were read by a consumer, then disappeared from
-the log, and new messages got their offsets. Evidence:
+**Acknowledged messages are lost.** What was measured: messages that consumers had read are gone from the log. That they
+were acknowledged follows from the write caching described below; the producer's side was not recorded. In each of the 6
+runs, 12 to 30 such messages disappeared, and new messages got their offsets. Evidence:
 
 - The log of `archive` and `darkgap` after the restart, for 1 to 3 partitions of `raw.ais` per run, for example
   `Fetch offset 3450 is out of range for partition TopicPartition(topic='raw.ais', partition=0), resetting offset`.
@@ -205,8 +214,8 @@ acknowledges a message before it is on disk. `deploy/compose.yaml` starts the sa
 harness did not test another setting, and nobody checked the setting on the node.
 
 **The archiver reads the partition again from the start.** Its offset no longer exists, and `auto_offset_reset="earliest"`
-sends it to offset 0. That gave 3,415 to 9,846 records archived twice. This number is the length of the partition at the time
-of the kill, so it grows with the age of the topic. In production it could be everything that retention keeps.
+sends it to offset 0. That gave 3,415 to 9,846 records archived twice. This number is the length of the affected partitions at the
+time of the kill, so it grows with the age of the topic. In production it could be everything that retention keeps.
 
 **Staging drops good messages.** It keeps the oldest record per (partition, offset). With a reused offset, the newer
 message is a different one, and it is lost from the lake. It is still in raw Parquet.
@@ -214,6 +223,7 @@ message is a different one, and it is lost from the lake. It is still in raw Par
 **The services crash and Docker restarts them.**
 
 - 15 s outage: `ingest-ais` fails with `OutOfOrderSequenceNumber` about 10 s after the broker is back and loses its buffer.
+  With the messages missed while it restarts and reconnects, 3,584 to 3,637 AIS messages are lost, or 26 s of stream.
 - 90 s outage: all three ingesters fail with `KafkaTimeoutError` as soon as the broker is back, lose their buffers, and work
   again about 1 s later. So AIS comes back faster than after 15 s.
 - `darkgap` stops with `OffsetOutOfRangeError` in every run, as designed: it never jumps silently. In 2 of the 3 `broker-90s`
@@ -227,7 +237,7 @@ during the outage is never read.
 ## Source cut or silent
 
 A cut is seen at once. AIS comes back 11.3 s after the source does, because the reconnect delay doubles after each failure.
-The loss is 4,361 messages, which is 31 s of stream for a cut of 20 s.
+The loss is 4,361 messages, which is 31 s of stream (140.5 AIS messages/s at 10x) for a cut of 20 s.
 
 A silent socket is seen only after the 120 s idle timeout. The loss is 17,000 messages, or 121 s of stream, for a fault of
 30 s. Nothing was lost after the ingester, and no container restarted.
@@ -250,8 +260,9 @@ Every corrupt message was archived, and no service crashed. Valid messages were 
 - The drift check (`ais_schema_drift`) reported the renamed field (`Lat`) and the unknown type (`BrandNewReport`). It did not
   report `no_metadata`, `removed_field`, `wrong_type` or `not_json`.
 - Messages with a renamed, removed or wrongly typed position are staged without a position.
-- The unknown type, invalid JSON, the renamed ADS-B list and the short GDELT rows are not staged. The harness ran only the
-  AIS drift check, so it does not show whether another check would report the last two.
+- The unknown type, invalid JSON, the renamed ADS-B list (4,206 aircraft) and the short GDELT rows (441) are not staged.
+- The reconciliation check (`reconciles`) passed in all 3 runs: it counts the messages that are not staged as `skipped_type`, so
+  nothing fails. The other lakehouse checks were not run.
 
 ## Limits
 
@@ -266,7 +277,7 @@ Every corrupt message was archived, and no service crashed. Valid messages were 
 
 ## Reproduce
 
-Needs Docker, uv, 8 GB of free RAM and about 1 GB of disk. No credentials.
+Needs Linux with cgroup v2 and the systemd cgroup driver of Docker (CPU and memory read 0 otherwise), uv, 8 GB of free RAM and about 1 GB of disk. No credentials.
 
 ```bash
 uv run --group lake python -m ops.loadtest.run                      # everything, 3 rounds: about 3 h
@@ -279,9 +290,12 @@ uv run --group lake pytest tests/test_loadtest.py                   # the counti
 
 Results go to `ops/data/loadtest/` (not in git): one JSON file per run, which also holds the load average and the restarts,
 and one folder with the source ledger, what each probe saw, the Parquet files and `stack.log`. An existing result is
-kept: delete its JSON file to run it again. The log lines quoted above:
+kept: delete its JSON file to run it again. The log lines quoted above, and the load averages:
 
 ```bash
-grep -hE "is out of range|OutOfOrderSequenceNumber|KafkaTimeoutError|OffsetOutOfRangeError|SnapshotError" ops/data/loadtest/broker-*/stack.log
+grep -hE "is out of range|OutOfOrderSequenceNumber|KafkaTimeoutError|OffsetOutOfRangeError|SnapshotError|Welcome to the Redpanda" ops/data/loadtest/broker-*/stack.log
 grep -hoE "write_caching_default:true|unsafe-bypass-fsync=true" ops/data/loadtest/broker-*/stack.log | sort | uniq -c
+jq -r '[input_filename, .load_average.before[0], .load_average.during[0]] | @tsv' ops/data/loadtest/*.json
 ```
+
+"Welcome to the Redpanda" marks each start of the broker: the second one in a log is the end of the outage.

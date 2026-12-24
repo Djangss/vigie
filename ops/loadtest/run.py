@@ -192,7 +192,7 @@ def check_schema(raw: Path, corrupt: dict[str, list[int]], archived: list[Row]) 
     import duckdb
 
     from vigie.config import load_regions
-    from vigie.lake.checks import AIS_BASELINE, ais_schema_drift
+    from vigie.lake.checks import AIS_BASELINE, ais_schema_drift, reconciles
     from vigie.lake.stage import ensure_tables, stage_hour
 
     regions = load_regions(ROOT / "config/regions.yaml")
@@ -201,11 +201,13 @@ def check_schema(raw: Path, corrupt: dict[str, list[int]], archived: list[Row]) 
     ensure_tables(con, "staged", regions)
     hours = sorted({datetime.strptime("/".join(p.parts[-2:]), "dt=%Y-%m-%d/hour=%H").replace(tzinfo=UTC) for p in raw.glob("raw.*/dt=*/hour=*")})
     drift: dict[str, set[str]] = {}
+    balanced = True
     for h in hours:
         for kind, keys in ais_schema_drift(con, h, json.loads(AIS_BASELINE.read_text()), str(raw)).items():
             drift.setdefault(kind, set()).update(keys)
         for s in SOURCES:
             stage_hour(con, f"raw.{s}", h, str(raw), "staged", regions)
+            balanced &= reconciles(con, f"raw.{s}", h, "staged")
     kind_of = {("ais" if k not in ("adsb_list_renamed", "gdelt_short_row") else k.split("_")[0], q): k for k, qs in corrupt.items() for q in qs}
     at = {(r[0], r[1], r[2]): kind_of.get((r[3], r[4]), "valid " + r[3]) for r in archived}
     kept = Counter(kind_of[r] for r in {(r[3], r[4]) for r in archived} if r in kind_of)
@@ -216,7 +218,7 @@ def check_schema(raw: Path, corrupt: dict[str, list[int]], archived: list[Row]) 
             kind = at.get((topic, p, o), "filler")
             staged[kind] += 1
             no_position[kind] += null
-    return {"drift_check": {k: sorted(v) for k, v in drift.items()},
+    return {"reconciles": balanced, "drift_check": {k: sorted(v) for k, v in drift.items()},
             "kinds": {k: {"sent": len(set(qs)), "archived": kept[k], "staged": staged[k], "staged_without_position": no_position[k]}
                       for k, qs in corrupt.items()},
             "valid_staged": {k: n for k, n in staged.items() if k.startswith("valid")}}
@@ -257,7 +259,8 @@ def report(out: Path) -> str:
         r = [x["schema"] for x in runs["corrupt"]]
         text += ["### Corrupt schema\n", table(["Kind", "Sent", "Archived", "Staged", "Staged without position"], [
             [k, *(spread([x["kinds"].get(k, {}).get(c) for x in r], 0) for c in ("sent", "archived", "staged", "staged_without_position"))]
-            for k in sorted({k for x in r for k in x["kinds"]})]), "Drift check: " + "; ".join(sorted({json.dumps(x["drift_check"]) for x in r}))]
+            for k in sorted({k for x in r for k in x["kinds"]})]), "Drift check: " + "; ".join(sorted({json.dumps(x["drift_check"]) for x in r})),
+                 "Reconciliation check passes: " + ", ".join(str(x["reconciles"]) for x in r)]
     return "\n".join(text)
 
 
