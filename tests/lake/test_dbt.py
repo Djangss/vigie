@@ -374,3 +374,17 @@ def test_gap_events_fold_to_one_row(db):
 
 def test_expired_gap_has_no_end(db):
     assert db.execute("SELECT status, gap_end, end_lat, end_region, distance_nm FROM fct_ais_gap WHERE mmsi = 2").fetchall() == [("expired", None, None, None, None)]
+
+
+async def test_agent_lookups_read_a_real_build(built):
+    """The MCP lookups name columns by hand: run them on what dbt really builds."""
+    pytest.importorskip("mcp")
+    from mcp import Client
+
+    from vigie.agent.server import build_server
+
+    async with Client(build_server(built[0] / ".build" / "modeled.duckdb", ROOT / "config/regions.yaml"), raise_exceptions=True) as c:
+        events = await c.call_tool("gdelt_events", {"start": "2026-11-20", "end": "2026-11-21", "region": "baltic"})
+        vessels = await c.call_tool("sanctioned_vessel", {"imo": 9000006})
+    assert not events.is_error and len(events.structured_content["untrusted_data"]["rows"]) == 2
+    assert not vessels.is_error and vessels.structured_content["untrusted_data"]["rows"][0][2] == "SANCTIONED"

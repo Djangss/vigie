@@ -1,0 +1,30 @@
+# Three examples that show the format. Their evidence is in the synthetic test tables (tests/agent/fixture_db.py), not in real data.
+# How to write a real question: docs/agents-2026-12.md.
+- id: example-baltic-gps
+  question: Why did the share of aircraft with poor GPS accuracy rise over the Baltic on 10 January 2026?
+  region: baltic
+  start: 2026-01-10T00:00:00Z
+  end: 2026-01-11T00:00:00Z
+  source: synthetic
+  expected_evidence:
+    - {region: baltic, n_aircraft: 50, n_bad: 20, level: high}
+    - {region: baltic, n_aircraft: 40, n_bad: 1, level: normal}  # the day before, to compare against
+
+- id: example-east-med-ais-gap
+  question: Which AIS gaps in the Eastern Mediterranean on 10 January 2026 deserve attention, and why?
+  region: east_med
+  start: 2026-01-10T00:00:00Z
+  end: 2026-01-11T00:00:00Z
+  source: synthetic
+  expected_evidence:
+    - {mmsi: 111000111, confidence: high, reason: coverage_good}
+    - {mmsi: 111000111, is_sanctioned: true}
+
+- id: example-black-sea-events
+  question: What do news events say about conflict in the Black Sea on 10 January 2026?
+  region: black_sea
+  start: 2026-01-10T00:00:00Z
+  end: 2026-01-11T00:00:00Z
+  source: synthetic
+  expected_evidence:
+    - {global_event_id: 2, event_root_code: "19", num_mentions: 30}
